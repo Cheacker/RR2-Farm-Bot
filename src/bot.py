@@ -59,6 +59,8 @@ COLLECT_ALL_RESOURCES  = (60, 506)     # set with get_coords.py
 BLUE_SEARCH_COORDS  = (1436, 213)
 ARCHER_COORDS      = (200, 800)
 SECOND_TROOP_SLOT_COORDS      = (240, 800)
+ATTACK_TEXT_REGION  = (1180, 744, 1305, 777)  # OCR region for yellow "ATTACK!" text
+ATTACK_BTN_COORDS  = (1242, 760)              # center of the yellow attack button
 MINUS_LEFT_COORDS  = (810, 226)
 MINUS_RIGHT_COORDS = (1084, 226)
 PLUS_LEFT_COORDS   = (985, 229)
@@ -433,6 +435,7 @@ class RR2Bot:
         if self._on_attack_prep_screen(screen):
             return State.ATTACK_PREP
         if (self.vision.find_template(screen, "btn_archer", threshold=0.85)
+                or self.vision.find_template(screen, "btn_archer_boosted", threshold=0.85)
                 or self.vision.find_template(screen, "btn_take_me_back", threshold=0.85)):
             return State.GAME_LOAD
         if (self.vision.find_template(screen, "btn_give_up", threshold=0.70)
@@ -442,12 +445,19 @@ class RR2Bot:
         return None
 
     # ── Helper: is the attack-prep screen showing? ────────────────────────────
+    def _has_yellow_attack(self, screen):
+        """OCR the attack button region — True if 'attack' text is visible."""
+        if screen is None:
+            return False
+        text = self.vision.read_region_text(screen, *ATTACK_TEXT_REGION)
+        return "attack" in text
+
     def _on_attack_prep_screen(self, screen):
         """True if either the yellow or gray attack button is visible."""
         if screen is None:
             return False
         return bool(
-            self.vision.find_template(screen, "btn_attack_start", threshold=0.85)
+            self._has_yellow_attack(screen)
             or self.vision.find_template(screen, "btn_attack_start_gray", threshold=0.85)
         )
 
@@ -713,13 +723,12 @@ class RR2Bot:
             self._leave_attack_prep("Attack button is gray (unattackable)", permanent=True)
             return
 
-        pos = self.vision.find_template(screen, "btn_attack_start", threshold=0.9)
-        if pos:
+        if self._has_yellow_attack(screen):
             self._anchor_miss_streak = 0
-            print("[ATTACK_PREP] Attack button found, pressing → GAME_LOAD...")
+            print("[ATTACK_PREP] Attack button found (OCR), pressing → GAME_LOAD...")
             self.adb.tap(*GEAR_SET_3_COORDS)
             time.sleep(0.1)
-            self.adb.tap(pos[0], pos[1])
+            self.adb.tap(*ATTACK_BTN_COORDS)
             self.state = State.GAME_LOAD
 
         elif time.time() - self._attack_prep_start > 12:
@@ -737,7 +746,7 @@ class RR2Bot:
         harder-to-find case — its screenshot is saved to CAPTURED_INACTIVES_DIR for
         you to crop offline later with crop_from_file.py, which doesn't touch the
         live device and so can't disrupt this loop while it keeps running."""
-        yellow = self.vision.find_template(screen, "btn_attack_start", threshold=0.85)
+        yellow = self._has_yellow_attack(screen)
         gray   = self.vision.find_template(screen, "btn_attack_start_gray", threshold=0.85)
         if yellow:
             print("[CAPTURE_INACTIVES] Attackable — rerolling for another opponent...")
@@ -819,7 +828,8 @@ class RR2Bot:
             time.sleep(0.5)
             return
         time.sleep(0.1)
-        archer = self.vision.find_template(screen, "btn_archer", threshold=0.9)
+        archer = (self.vision.find_template(screen, "btn_archer", threshold=0.9)
+                  or self.vision.find_template(screen, "btn_archer_boosted", threshold=0.9))
         if archer:
             self._game_load_miss = 0
             self._anchor_miss_streak = 0
