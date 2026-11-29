@@ -13,7 +13,7 @@ Usage:
 
 Mouse:  left drag = box around the treasure (preferred: gives its size)   left click = point mark
         right click = remove the nearest mark, or dismiss the nearest suggestion (saved as a "not a treasure" example)
-Keys:   d / space = next frame    a = previous frame    n = next match
+Keys:   d / right arrow / space = next frame    a / left arrow = previous frame    n = next match
         1 = class "treasure" (the item on the ground)   2 = class "beam" (foot of a light beam)
         h = glow heat map on/off   c = copy the previous frame's marks   q / Esc = save and quit
         s = beam suggestions on/off (yellow dashed circles)   g = take every suggestion as a "beam" mark
@@ -40,6 +40,8 @@ CLASSES = {ord("1"): "treasure", ord("2"): "beam"}
 COLORS = {"treasure": (0, 255, 0), "beam": (0, 200, 255)}
 REMOVE_RADIUS = 40
 HINT_RADIUS = 50
+# arrow keys (waitKeyEx codes, Windows and GTK): left = previous frame, right = next frame
+ARROWS = {2424832: ord("a"), 65361: ord("a"), 2555904: ord("d"), 65363: ord("d")}
 MIN_BOX = 12              # a drag shorter than this is a click
 
 
@@ -131,6 +133,10 @@ def render(frame, marks, cls, heat, header, scale, hints=(), heat_img=None, skip
     cv2.rectangle(img, (0, 0), (img.shape[1], 34), (0, 0, 0), -1)
     cv2.putText(img, f"{header}   [mark: {cls}]{'  [heat]' if heat else ''}", (8, 24), 0, 0.7,
                 (255, 255, 255), 2)
+    h = img.shape[0]
+    cv2.rectangle(img, (0, h - 30), (img.shape[1], h), (0, 0, 0), -1)
+    cv2.putText(img, "<- / a: previous   -> / d / space: next   n: next match   1 treasure  2 beam   "
+                "x skip   h heat   s hints   q quit", (8, h - 9), 0, 0.6, (200, 200, 200), 1)
     if scale != 1.0:
         img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     return img
@@ -189,13 +195,13 @@ def label_match(match_dir, scale, state, start_frame=None):
                 heat_img = glow_overlay(frame)          # once per frame, not every redraw
             cv2.imshow(win, render(frame, cur["marks"], state["cls"], state["heat"], header, scale, shown,
                                    heat_img, fname in skipped, cur["drag"]))
-            k = cv2.waitKey(30)
+            k = cv2.waitKeyEx(30)
             if k == -1:
                 if cv2.getWindowProperty(win, cv2.WND_PROP_VISIBLE) < 1:
                     k = ord("q")
                 else:
                     continue
-            k &= 0xFF
+            k = ARROWS.get(k, k & 0xFF)
             if ord("A") <= k <= ord("Z"):                # Caps Lock / Shift
                 k += 32
             if k == ord("x"):
