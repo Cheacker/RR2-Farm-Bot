@@ -243,6 +243,12 @@ def main():
 
     if args.match:
         d = args.match if os.path.isdir(args.match) else os.path.join(FRAMES_DIR, args.match)
+        if not os.path.isdir(d):
+            names = sorted(os.listdir(FRAMES_DIR)) if os.path.isdir(FRAMES_DIR) else []
+            close = [n for n in names if n[:15] == os.path.basename(args.match)[:15]]
+            print(f"No match folder named {args.match}." + (f" Did you mean: {', '.join(close)}" if close else ""))
+            print("Folders: " + ", ".join(names))
+            return
         matches = [d]
     else:
         matches = sorted(d for d in glob.glob(os.path.join(FRAMES_DIR, "*")) if os.path.isdir(d))
