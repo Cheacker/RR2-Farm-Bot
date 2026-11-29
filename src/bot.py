@@ -1795,6 +1795,14 @@ if __name__ == "__main__":
     if not (100_000 <= args.gold <= 32_000_000):
         parser.error(f"--gold must be between 100000 and 32000000, got {args.gold}")
 
+    # One bot per machine: two bots on the same emulator fight over every tap.
+    import instance_lock
+    _holder = instance_lock.acquire(
+        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "logs", "bot.lock"), "bot")
+    if _holder is not None:
+        print(f"[ERROR] Another bot is already running ({_holder}). Stop it first.")
+        sys.exit(3)
+
     trophy_filter  = args.trophy_filter
     melt_threshold = args.gold
     drop_trophies  = args.drop_trophies == "drop_yes"

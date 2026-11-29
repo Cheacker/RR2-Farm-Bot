@@ -38,6 +38,7 @@ src/treasure_vision.py  treasure detection helpers (glow map, HUD mask, crop, ca
 src/controller.py       ADB (every shell call has a timeout), real-finger touch()
 src/vision.py           DEFAULT_REGIONS, find_template(region=None|FULL|box), OCR
 src/player_db.py        player_data.json (active 15 min / permanently unattackable)
+src/instance_lock.py    one supervisor / one bot at a time (logs/*.lock, OS lock freed on exit)
 supervisor.py           starts the bot, watches heartbeat, restarts on crash/hang
 tools/                  report.py, check_regions.py, treasure_label.py, treasure_dataset.py
 En_Templates/           templates (.png)

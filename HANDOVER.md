@@ -69,6 +69,12 @@ Ana döngü (`RR2Bot.loop`), her turda:
   `FRAME_TIMEOUT` (heartbeat satırı `<şimdi> <durum> <son geçerli kare>`).
 - **Bot her başlangıçta LDPlayer'ı yeniden başlatır** (takılı kalmış örnek sağlıklı görünebiliyor). Supervisor
   botu yeniden başlatınca LDPlayer da yeniden başlar.
+- **Two supervisors at once (2026-11-29):** a second supervisor started from another terminal tab ran next to
+  the first; two bots drove the same emulator and recorded 3 match pairs twice (moved to
+  `logs/treasure_frames_duplicates/`). Now `src/instance_lock.py` (OS file lock, freed on exit/crash) allows one
+  supervisor (`logs/supervisor.lock`, a second exits with code 1) and one bot (`logs/bot.lock`, exit code 3).
+- **PC sleep = blind bot:** 2026-11-29 01:35-09:44 no screen frames (likely Windows sleep); the supervisor
+  restarts the bot on wake. Disable sleep for overnight data runs.
 - **`ldconsole quit` zaman aşımı** bir kez eklenip geri alındı (f0770e1 → 3545cae, sebep belirtilmemiş). Takılırsa
   supervisor heartbeat ile yakalar.
 - **Sabit koordinata kör basma.** Attack-prep'te (896,785) "New Enemy"dir (filtresiz rakip, 4.500 altın).
