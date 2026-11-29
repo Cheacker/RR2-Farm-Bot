@@ -190,6 +190,9 @@ kral çoğunu zaten toplar. Seçicilik ancak sapma/bekleme gerektiğinde devreye
 1. **Rota, maç öncesi mini haritadan:** "Prepare for Battle" ekranındaki mini harita yolu (bej) ve binaları
    üstten gösteriyor. Buradan yol iskeleti ve "yola bitişik binalar" (olası düşme noktaları) çıkarılır.
    Favori üsler sabit olduğundan rota üs başına bir kez çıkarılıp saklanabilir.
+   **Uyarı (kullanıcı, 2026-11-29):** mini harita köşelerde ve kalenin dibinde yanıltıcı; harita kralın
+   arkasında/dibinde gösterdiği hazine gerçekte yanında ya da hafif önünde olabiliyor. Harita yalnızca
+   "nereye dikkat" önceliği versin; hazinenin yerini her zaman maç içi görüntü belirlesin.
 2. **Maç içinde yol takibi:** kamera kralı ortalıyor. Kralın çevresinde yol rengi bölütlenir, rotadaki bir sonraki
    noktaya doğru yoldaki bir noktaya dokunulur ya da basılı tutulur. Kral takılırsa (kare farkı ~0) alternatif nokta denenir.
 3. **Hazine tespiti:** nesneler döndüğü için tek bir şablon yetmez. İki ipucu birlikte kullanılır:
