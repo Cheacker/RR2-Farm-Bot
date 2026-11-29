@@ -153,8 +153,10 @@ def label_match(match_dir, scale, state, start_frame=None):
     skipped = set(labels.get("skipped", []))
     name = os.path.basename(match_dir)
     res = result_text(match_dir)
-    # start at the first frame not reviewed yet
+    # start where you left this match last time; else at the first frame not reviewed yet
     i = next((k for k, f in enumerate(files) if f not in frames), 0)
+    if labels.get("last") in files:
+        i = files.index(labels["last"])
     if start_frame in files:
         i = files.index(start_frame)
     win = "treasure labels"
@@ -225,6 +227,7 @@ def label_match(match_dir, scale, state, start_frame=None):
                 else:
                     rejected.pop(fname, None)
                 labels["done"] = all(f in frames for f in files)
+                labels["last"] = fname           # reopen here next time
                 save_labels(match_dir, labels)
                 if k in (ord("q"), 27):
                     return "quit"
