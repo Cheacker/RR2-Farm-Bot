@@ -77,5 +77,6 @@ fail_debug/, dev_tools/ local only; dev_tools/atlas_2026-11-21 has player names,
 - GitHub shows `main` (default branch); work happens on `master`. Push both: `git push origin master master:main`.
   Release = tag `vX.Y.Z` pushed → Actions builds and publishes the app zip.
 - README and release page: as short as possible, no feature lists (the release text is fixed in release.yml).
+- README text stays at normal size: headings only for section titles, lists for the rest (user, 2026-12-19).
 - README is for players only (what it is, what you need, how to run, a glimpse of the architecture): no
   developer or troubleshooting content. Developer knowledge goes to `HANDOVER.md`.
