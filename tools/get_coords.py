@@ -2,7 +2,7 @@
 Koordinat belirleyici — emülatör ekranında tıkladığın noktanın koordinatını verir.
 
 Kullanım:
-  python get_coords.py
+  python tools/get_coords.py
 
 1. Emülatörde hedef ekrana git (örn. trophy menüsü).
 2. ENTER'a bas → ekran görüntüsü alınır.
