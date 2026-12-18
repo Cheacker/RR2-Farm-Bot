@@ -8,6 +8,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "src
 
 def main():
     args = sys.argv[1:]
+    for stream in (sys.stdout, sys.stderr):
+        # The packaged exe ignores PYTHONUNBUFFERED: without this the panel gets the output in late 8 KB lumps
+        if stream is not None:
+            stream.reconfigure(line_buffering=True)
     if args[:1] == ["--supervisor"]:
         import supervisor
         supervisor.main(args[1:])
