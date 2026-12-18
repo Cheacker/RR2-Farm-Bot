@@ -193,8 +193,9 @@ Ana döngü (`RR2Bot.loop`), her turda:
   can be at most 1M below it, and "Prioritize gold" means exactly that. A full storage reads exactly its size (28,000,000 in 109 rows), so
   `gold == --storage` once means full: the bot melts for the rest of the run, whatever gold does later. Guessing a full
   storage from gold that stops growing was tried and dropped (early alarms at 4-5M).
-- **Earned gold / pearls** (`stats.earned`, user's rule): last reading minus the first one since Start, never below 0;
-  the hourly numbers use the same difference. Both gold numbers stop at the first full reading.
+- **Earned gold / pearls** (`stats.earned`, user's rule): sum of the changes between matches, never below 0. Left out:
+  gold falling over 1M or any fall in pearls (the player spent them), pearls rising over 2,000 at once (a melted pro
+  item), and misread numbers. The hourly numbers use the same sum. Both gold numbers stop at the first full reading.
 - **LDPlayer is launched from its own folder** (`cwd`): it keeps its start folder locked, and the app folder could not
   be deleted, updated or rebuilt while LDPlayer was open.
 - **Output of the packaged exe:** it ignores `PYTHONUNBUFFERED`, so `app.py` turns on line buffering; without it the
