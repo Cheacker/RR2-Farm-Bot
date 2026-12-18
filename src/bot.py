@@ -1354,7 +1354,7 @@ class RR2Bot:
 
     def handle_favorites(self, screen):
         """Pick a favorite base: active (yellow swords), trophies ≤ --treasure-max-trophies,
-        not banned (king died early on its path twice), least recently attacked first."""
+        not banned (king died on its path twice), least recently attacked first."""
         if not self.vision.find_template(screen, "title_favorites", threshold=0.85):
             self._nav_miss += 1
             self._anchor_miss_streak += 1
@@ -1493,12 +1493,10 @@ class RR2Bot:
                 self._event("hero_died", "at the castle — counts as success")
             else:
                 self._match_outcome = "died_on_path"
-                if (f.max_x or 0) >= f.NEAR_X:
-                    self._event("hero_died", f"near the castle (icon x={f.max_x}) — not counted")
-                elif bid and self.bases.note_early_death(bid, f"king died early on the path twice (last icon x={f.max_x})"):
-                    self._event("hero_died", f"early on the path (icon x={f.max_x}) — 2nd time, base {bid} banned")
+                if bid and self.bases.note_path_death(bid, f"king died on the path twice (last icon x={f.max_x})"):
+                    self._event("hero_died", f"on the path (icon x={f.max_x}) — 2nd time, base {bid} banned")
                 else:
-                    self._event("hero_died", f"early on the path (icon x={f.max_x}) — base {bid} warned (1/2)")
+                    self._event("hero_died", f"on the path (icon x={f.max_x}) — base {bid} warned (1/2)")
             self.adb.tap(*retreat)
             time.sleep(1.5)
             return
