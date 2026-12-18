@@ -5,7 +5,7 @@
 Uzun, gözetimsiz çalışma için sağlamlık sürümü (Yol Haritası Faz 0).
 
 - **Treasure mode (experimental):** `--mode treasure` attacks your favorite bases (active, at or below
-  `--treasure-max-trophies`, default 2000) with gear set 2. The bot walks the king along the path by itself,
+  `--treasure-max-trophies`, default 2000) with gear set 2. Every spell is cast before the king starts walking, so treasures by the gate are inside the blast. The bot walks the king along the path by itself,
   using the king icon on the top progress bar as its guide. At the castle it stops and only casts spells.
   A base is skipped from then on once the king dies on its path twice (dying at the castle doesn't count). Every match's Hidden Treasures are logged to
   `logs/treasures.csv`, and the result screen is saved to `logs/treasure_results/`. Every in-match frame is saved
