@@ -8,6 +8,8 @@ Build/run steps: `BUILD.md`.
 
 ## Commands
 
+`tools/` and `src/treasure_vision.py` are developer tools: local only, gitignored, never commit them (user, 2026-12-19).
+
 ```powershell
 uv sync
 uv run python app.py                                             # control panel (users: start.bat or RR2Bot.exe)
@@ -23,7 +25,7 @@ uv run python tools/treasure_dataset.py                          # crops from th
 ```
 
 Options: `--port 5555`, `--ld-index 0`, `--ldconsole`, `--trophy-filter 600` (400-4000),
-`--gold 1000000` (melt/sell threshold), `--drop-trophies drop_yes|drop_no`, `--capture-inactives`,
+`--gold 1000000` (melt/sell threshold, 100k-28M), `--drop-trophies drop_yes|drop_no`, `--drop-to 1000`, `--capture-inactives`,
 `--mode treasure`, `--treasure-max-trophies 2000`.
 
 ## Environment
@@ -39,6 +41,7 @@ Options: `--port 5555`, `--ld-index 0`, `--ldconsole`, `--trophy-filter 600` (40
 app.py                  entry point: control panel, or --supervisor / --bot (used by the packaged exe)
 src/gui.py              control panel (CustomTkinter): mode, limits, Start/Stop, live log, stats
 src/paths.py            ROOT (repo or exe folder), LOCK_DIR, bundled Tesseract, child command lines
+src/stats.py            StorageWatch (full gold storage), hourly averages, OCR glitch filter
 src/bot.py              RR2Bot: state machine, interrupts, logs
 src/treasure.py         treasure mode: favorites navigation, PathFollower, FrameRecorder, treasures.csv
 src/treasure_vision.py  treasure detection helpers (glow map, HUD mask, crop, camera shift, beam tracks)
@@ -47,7 +50,7 @@ src/vision.py           DEFAULT_REGIONS, find_template(region=None|FULL|box), OC
 src/player_db.py        player_data.json (active 15 min / permanently unattackable)
 src/instance_lock.py    one supervisor / one bot at a time (%LOCALAPPDATA%\RR2FarmBot\*.lock, freed on exit)
 supervisor.py           starts the bot, watches heartbeat, restarts on crash/hang
-tools/                  report.py, check_regions.py, treasure_*.py, recrop.py / get_coords.py / crop_from_file.py
+tools/                  (local only) report.py, check_regions.py, treasure_*.py, recrop.py / get_coords.py / crop_from_file.py
 start.bat, build.ps1    one-click run from source; app build (also run by .github/workflows/release.yml)
 En_Templates/           templates (.png)
 logs/                   bot_*.log, matches.csv, events.csv, treasures.csv, treasure_frames/, heartbeat.txt (gitignored)
@@ -73,5 +76,6 @@ fail_debug/, dev_tools/ local only; dev_tools/atlas_2026-11-21 has player names,
 - Commit messages in English; stage changed files by name. Version: `pyproject.toml`, notes `CHANGELOG.md`.
 - GitHub shows `main` (default branch); work happens on `master`. Push both: `git push origin master master:main`.
   Release = tag `vX.Y.Z` pushed → Actions builds and publishes the app zip.
+- README and release page: as short as possible, no feature lists (the release text is fixed in release.yml).
 - README is for players only (what it is, what you need, how to run, a glimpse of the architecture): no
   developer or troubleshooting content. Developer knowledge goes to `HANDOVER.md`.

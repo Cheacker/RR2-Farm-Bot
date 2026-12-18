@@ -10,7 +10,8 @@ import numpy as np
 from controller import ADBController
 from vision import VisionInterpreter, FULL
 from player_db import PlayerDB
-from paths import ROOT as ROOT_DIR, LOG_DIR, LOCK_DIR, TEMPLATE_DIR
+from paths import ROOT as ROOT_DIR, LOG_DIR, LOCK_DIR, TEMPLATE_DIR, EXIT_DONE
+from stats import StorageWatch
 from treasure import (TreasureBases, PathFollower, FrameRecorder, read_hidden_treasures, write_treasure_row,
                       FAV_ROW_TROPHIES, FAV_ROW_NAME)
 
@@ -147,7 +148,7 @@ class State:
 class RR2Bot:
     def __init__(self, port=21503, template_dir=None, trophy_filter=600, melt_threshold=1_000_000,
                  drop_trophies=False, ld_index=0, ldconsole=None, capture_inactives=False,
-                 mode="farm", treasure_max_trophies=2000):
+                 mode="farm", treasure_max_trophies=2000, drop_to=None):
         # Skip ADBController's own connect-on-init: connecting before the startup
         # restart even runs is wasted work whose result gets thrown away the
         # instant the restart happens -- only try after the restart completes.
@@ -199,7 +200,12 @@ class RR2Bot:
         self._last_in_game_find_state = 0
         self._trophy_filter     = trophy_filter
         self._melt_threshold    = melt_threshold
+        self._storage           = StorageWatch()
+        self._gold_is_new       = False  # gold was read since the last finished match
         self._drop_trophies     = drop_trophies
+        self._drop_to           = drop_to
+        self._own_trophies      = None
+        self.target_reached     = False
         self._in_game_timeout   = 3 if drop_trophies else 180
         self._gold_start        = None
         self._pearl_start       = None
@@ -656,6 +662,7 @@ class RR2Bot:
                     self._pearl_start = pearl
                 self._gold_last  = gold
                 self._pearl_last = pearl
+                self._gold_is_new = True
             if self._match_count % 3 == 0:
                 print(f"[HOME] Match #{self._match_count} — collecting all resources...")
                 self.adb.tap(*COLLECT_ALL_RESOURCES)
@@ -944,6 +951,20 @@ class RR2Bot:
         else:
             self._scroll_no_progress = 0
 
+    def _drop_target_reached(self, own):
+        """Drop mode: stops the bot once the player's trophies are at --drop-to."""
+        # One match costs far less than 300 trophies: a bigger fall is a misread digit,
+        # unless the next reading says the same.
+        previous, self._own_trophies = self._own_trophies, own
+        if self._drop_to is None or own > self._drop_to:
+            return False
+        if previous is not None and previous - own > 300:
+            return False
+        self._event("drop_target_reached", f"{own} trophies (target {self._drop_to})")
+        self.target_reached = True
+        self.running = False
+        return True
+
     # ── TROPHY_MENU ───────────────────────────────────────────────────────────
     def handle_trophy_menu(self, screen):
         # 0.80, not the original 0.95 — on LDPlayer this template consistently scores
@@ -959,6 +980,8 @@ class RR2Bot:
                 if OWN_TROPHY_REGION:
                     own_trophies = self.vision.read_region_number(screen, *OWN_TROPHY_REGION)
                     if own_trophies is not None:
+                        if self._drop_target_reached(own_trophies):
+                            return
                         self._trophy_filter = max(100, own_trophies - DROP_TROPHY_MARGIN)
                         print(f"[TROPHY_MENU] Drop mode: own trophies={own_trophies} → "
                               f"filter set to {self._trophy_filter}")
@@ -1254,6 +1277,10 @@ class RR2Bot:
             for _ in range(3):
                 self.adb.tap(*DROP_HOME_COORDS)
                 time.sleep(1)
+            self._match_count += 1
+            self._match_outcome = "dropped"
+            self._write_match_row(time.time() - self._loop_start)
+            self._loop_start = time.time()
             self._in_game_start = 0
             self.state = State.HOME
             time.sleep(0.5)
@@ -1574,6 +1601,7 @@ class RR2Bot:
         print(f"[COF] Match #{self._match_count} | Loop: {loop_dur:.0f}s | Total: {total_str} | Avg: {total_secs/self._match_count:.0f}s{resources}")
         print("--------------------------------------------------------------------")
         self._write_match_row(loop_dur)
+        self._watch_storage()
 
         # Per-hour debug log: roll the bucket over whenever total elapsed time
         # crosses into a new hour, flushing a summary of the hour that just ended.
@@ -1595,6 +1623,29 @@ class RR2Bot:
         self._scroll_count  = 0
         self.state = State.HOME
         time.sleep(1)
+
+    def _melt_or_sell(self, melt, sell):
+        """Melt (pearls) above the gold limit or when the storage is full, else sell (gold)."""
+        gold = self._gold_last
+        want_melt = gold is None or gold > self._melt_threshold or self._storage.full
+        if want_melt and melt:
+            print(f"[COF] Melt (gold={f'{gold:,}' if gold is not None else '?'}): {melt}")
+            self.adb.tap(melt[0], melt[1])
+            return
+        # MELT is inactive for a while (~2 h) after an expensive item was melted: sell meanwhile
+        print(f"[COF] Sell{' (Melt not available)' if want_melt else ''}: {sell}")
+        self.adb.tap(sell[0], sell[1])
+
+    def _watch_storage(self):
+        """Once per match: gold that stopped growing below the limit means a full storage."""
+        if not self._gold_is_new:
+            return
+        self._gold_is_new = False
+        if self._storage.add(self._gold_last) and self._gold_last <= self._melt_threshold:
+            if self._storage.full:
+                self._event("storage_full", f"gold stays around {self._storage.level:,}, melting")
+            else:
+                self._event("storage_open", f"gold moved to {self._gold_last:,}, back to the gold limit")
 
     def _find_chests(self, f) -> list:
         positions = []
@@ -1639,13 +1690,7 @@ class RR2Bot:
             sell = self.vision.find_template(f, "btn_sell", threshold=0.70)
             if sell:
                 melt = self.vision.find_template(f, "btn_melt", threshold=0.92)
-                gold_ref = self._gold_last if self._gold_last is not None else self._gold_start
-                if melt and (gold_ref is None or gold_ref > self._melt_threshold):
-                    print(f"[COF] Melt (gold={f'{gold_ref:,}' if gold_ref is not None else '?'}): {melt}")
-                    self.adb.tap(melt[0], melt[1])
-                else:
-                    print(f"[COF] Sell: {sell}")
-                    self.adb.tap(sell[0], sell[1])
+                self._melt_or_sell(melt, sell)
                 missed_chests = 0
                 continue
 
@@ -1689,13 +1734,7 @@ class RR2Bot:
             sell = self.vision.find_template(f, "btn_sell", threshold=0.70)
             if sell:
                 melt = self.vision.find_template(f, "btn_melt", threshold=0.70)
-                gold_ref = self._gold_last if self._gold_last is not None else self._gold_start
-                if melt and (gold_ref is None or gold_ref > self._melt_threshold):
-                    print(f"[COF] Melt (gold={f'{gold_ref:,}' if gold_ref is not None else '?'}): {melt}")
-                    self.adb.tap(melt[0], melt[1])
-                else:
-                    print(f"[COF] Sell: {sell}")
-                    self.adb.tap(sell[0], sell[1])
+                self._melt_or_sell(melt, sell)
                 time.sleep(2.25)
                 self._cof_tap_home()
                 return
@@ -1770,9 +1809,11 @@ def main(argv=None):
     parser.add_argument("--trophy-filter", type=int, default=600,
                         help="Trophy filter target (400-4000, default: 600)")
     parser.add_argument("--gold", type=int, default=1_000_000,
-                        help="Melt threshold — melt if gold above this, sell otherwise (100000-32000000, default: 1000000)")
+                        help="Melt threshold — melt if gold above this, sell otherwise (100000-28000000, default: 1000000)")
     parser.add_argument("--drop-trophies", choices=["drop_yes", "drop_no"], default="drop_no",
                         help="Drop trophies mode: drop_yes ends match after 3s, drop_no after 180s (default: drop_no)")
+    parser.add_argument("--drop-to", type=int, default=None,
+                        help="with --drop-trophies drop_yes: stop when your trophies are at or below this")
     parser.add_argument("--mode", choices=["farm", "treasure"], default="farm",
                         help="farm: trophy-filtered attacks (default). treasure: attack favorite bases "
                              "with gear set 2 and walk the king along the path to collect treasures")
@@ -1792,8 +1833,8 @@ def main(argv=None):
         parser.error(f"--port must be between 1 and 65535, got {args.port}")
     if not (400 <= args.trophy_filter <= 4000):
         parser.error(f"--trophy-filter must be between 400 and 4000, got {args.trophy_filter}")
-    if not (100_000 <= args.gold <= 32_000_000):
-        parser.error(f"--gold must be between 100000 and 32000000, got {args.gold}")
+    if not (100_000 <= args.gold <= 28_000_000):
+        parser.error(f"--gold must be between 100000 and 28000000, got {args.gold}")
 
     # One bot per machine: two bots on the same emulator fight over every tap.
     import instance_lock
@@ -1817,8 +1858,10 @@ def main(argv=None):
                  melt_threshold=melt_threshold, drop_trophies=drop_trophies,
                  ld_index=args.ld_index, ldconsole=ldconsole,
                  capture_inactives=args.capture_inactives,
-                 mode=args.mode, treasure_max_trophies=args.treasure_max_trophies)
+                 mode=args.mode, treasure_max_trophies=args.treasure_max_trophies, drop_to=args.drop_to)
     bot.loop()
+    if bot.target_reached:
+        sys.exit(EXIT_DONE)     # supervisor.py: finished, don't restart
 
 
 if __name__ == "__main__":

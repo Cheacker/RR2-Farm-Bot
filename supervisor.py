@@ -24,7 +24,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "src"))
 import instance_lock  # noqa: E402
-from paths import ROOT, LOG_DIR, LOCK_DIR, python_command  # noqa: E402
+from paths import ROOT, LOG_DIR, LOCK_DIR, EXIT_DONE, python_command  # noqa: E402
 
 HEARTBEAT = os.path.join(LOG_DIR, "heartbeat.txt")
 SUPERVISOR_LOG = os.path.join(LOG_DIR, "supervisor.log")
@@ -76,7 +76,7 @@ def kill_tree(proc):
 
 
 def run_once(bot_args):
-    """Run the bot until it exits or hangs. Returns (runtime_s, reason)."""
+    """Run the bot until it exits or hangs. Returns (runtime_s, reason); reason None = it finished its job."""
     start = time.time()
     # Remove the old heartbeat so a stale file can't mask a bot that never starts.
     try:
@@ -92,6 +92,8 @@ def run_once(bot_args):
         while True:
             time.sleep(POLL)
             code = proc.poll()
+            if code == EXIT_DONE:
+                return time.time() - start, None
             if code is not None:
                 return time.time() - start, f"exited with code {code}"
             age, frame_age = heartbeat_ages()
@@ -132,6 +134,9 @@ def main(argv=None):
     try:
         while True:
             runtime, reason = run_once(bot_args)
+            if reason is None:
+                log("bot finished its job")
+                return
             log(f"bot stopped after {runtime / 60:.1f} min: {reason}")
             failures = failures + 1 if runtime < QUICK_EXIT else 0
             wait = min(MAX_BACKOFF, 10 * (2 ** failures)) if failures else 10

@@ -9,6 +9,7 @@ LOG_DIR = os.path.join(ROOT, "logs")
 TEMPLATE_DIR = os.path.join(ROOT, "En_Templates")
 # Per user, not per folder: a copy of the app elsewhere must still see a bot that is already running.
 LOCK_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "RR2FarmBot")
+EXIT_DONE = 10      # bot exit code: it reached its goal, the supervisor must not restart it
 
 
 def find_tesseract():

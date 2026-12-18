@@ -19,3 +19,7 @@ dist/
 build/
 *.spec
 settings.json
+
+# developer tools: local only
+tools/
+src/treasure_vision.py

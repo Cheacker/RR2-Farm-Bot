@@ -1,9 +1,9 @@
-"""Control panel: pick what to farm, set the limits, press Start. Runs supervisor.py underneath."""
+"""Control panel: pick a mode, set the limits, press Start. Runs supervisor.py underneath."""
 import csv
 import json
 import os
 import queue
-import statistics
+import re
 import subprocess
 import sys
 import threading
@@ -16,31 +16,61 @@ import customtkinter as ctk
 import instance_lock
 from bot import find_ldconsole
 from paths import LOCK_DIR, LOG_DIR, ROOT, find_tesseract, python_command
+from stats import gold_per_hour, per_hour, without_glitches
 
 APP_NAME = "RR2 Farm Bot"
 SETTINGS_PATH = os.path.join(ROOT, "settings.json")
 MATCHES_CSV = os.path.join(LOG_DIR, "matches.csv")
 LOCKS = (os.path.join(LOCK_DIR, "supervisor.lock"), os.path.join(LOCK_DIR, "bot.lock"))
 MAX_LOG_LINES = 1500
-HIDDEN_LOG_PREFIXES = ("Tapped:",)
 
-MODES = {
-    "Trophies": {
-        "arg": "farm",
-        "about": "Attacks opponents from the ranked list, then opens the reward chests. Uses gear set 3.",
-        "limit_label": "Opponents up to",
-    },
-    "Pearls": {
-        "arg": "treasure",
-        "about": "Attacks your Favorite Players' bases and walks the king along the path to pick up "
-                 "hidden treasures. Uses gear set 2. Experimental.",
-        "limit_label": "Favorite bases up to",
-    },
+FARM, DROP = "Farming", "Drop trophies"
+ABOUT = {
+    FARM: "Attacks players from the ranked list and opens the reward chests.",
+    DROP: "Loses matches quickly until your trophies are down to the number you pick, then stops.",
 }
-GOLD_CHOICES = ["250,000", "500,000", "1,000,000", "2,000,000", "5,000,000", "10,000,000", "20,000,000",
-                "32,000,000"]
-DEFAULTS = {"mode": "Trophies", "trophy_filter": 600, "treasure_max": 2000, "gold": 1_000_000,
-            "ldplayer_dir": "", "ld_index": 0, "port": 5555, "drop_trophies": False}
+TROPHY_CHOICES = {
+    FARM: [*range(400, 1600, 100), *range(1600, 4001, 200)],
+    DROP: [*range(300, 1001, 100), *range(1200, 2001, 200), *range(2500, 6001, 500)],
+}
+TROPHY_LABEL = {FARM: "ATTACK PLAYERS UP TO", DROP: "DROP TO"}
+TROPHY_KEY = {FARM: "trophy_filter", DROP: "drop_to"}
+GOLD_MIN, GOLD_MAX = 100_000, 28_000_000
+GOLD_CHOICES = [f"{n:,}" for n in (100_000, 500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000, 15_000_000,
+                                   20_000_000, 25_000_000, 27_000_000, 28_000_000)]
+PRIORITY = {"Prioritize gold": 27_000_000, "Prioritize pearls": 100_000}
+DEFAULTS = {"mode": FARM, "trophy_filter": 600, "drop_to": 1000, "gold": 1_000_000,
+            "ldplayer_dir": "", "ld_index": 0, "port": 5555}
+
+# Bot output -> what the player reads. Everything else stays in the log files.
+ACTIVITY = [(re.compile(pattern), text) for pattern, text in (
+    (r"\[EMULATOR\] Restarting LDPlayer", "Starting LDPlayer..."),
+    (r"^Bot started!", "Opening Royal Revolt 2..."),
+    (r"\[TROPHY_MENU\] Search button found", "Looking for an opponent..."),
+    (r"\[GAME_LOAD\] Active player", "That player is online, trying another one."),
+    (r"\[GAME_LOAD\] Archer button visible", "Match started."),
+    (r"\[IN_GAME\] Drop-trophies", "Giving up the match."),
+    (r"\[IN_GAME\] Match ended", "Match finished, opening the chests."),
+    (r"\[COF\] Melt ", "Melted an item for pearls."),
+    (r"\[COF\] Sell", "Sold an item for gold."),
+    (r"\[EVENT\] storage_full", "Your gold storage looks full: melting items from now on."),
+    (r"\[EVENT\] storage_open", "Gold is moving again: back to your gold limit."),
+    (r"\[EVENT\] break_time", "The game asks for a break: waiting, then continuing."),
+    (r"\[EVENT\] food_collected", "Out of food: collected it from the farms."),
+    (r"\[EVENT\] food_shop:", "Out of food: bought some with tokens."),
+    (r"\[EVENT\] food_empty", "Out of food: waiting for the farms to refill."),
+    (r"\[EVENT\] forced_update", "The game needs an update: installing it."),
+    (r"\[INTERRUPT\] Game is downloading", "The game is downloading files..."),
+    (r"\[EVENT\] hero_died", "The hero died, retreating."),
+    (r"\[EVENT\] game_restart", "Something got stuck: restarting the game."),
+    (r"\[EVENT\] ldplayer_restart", "LDPlayer stopped responding: restarting it."),
+    (r"\[EVENT\] startup_failed", "Could not connect to LDPlayer."),
+    (r"\[EVENT\] drop_target_reached: (\d+)", r"Done: you are at \1 trophies."),
+    (r"\[SUPERVISOR\].* restarting in (\d+)s", r"The bot stopped, starting it again in \1 s."),
+    (r"\[SUPERVISOR\].* another supervisor", "Another bot is already running on this PC."),
+    (r"\[ERROR\] (.*)", r"\1"),
+)]
+OWN_TROPHIES = re.compile(r"own trophies=(\d+)")
 
 ACCENT = ("#C98A12", "#E0A526")
 ACCENT_HOVER = ("#A87210", "#C48F1F")
@@ -59,6 +89,9 @@ def load_settings():
             s.update({k: v for k, v in json.load(f).items() if k in DEFAULTS})
     except (OSError, ValueError):
         pass
+    if s["mode"] not in ABOUT:          # settings of 0.2.0
+        s["mode"] = FARM
+    s["gold"] = min(max(s["gold"], GOLD_MIN), GOLD_MAX)
     return s
 
 
@@ -78,9 +111,9 @@ def parse_int(text):
 def short_number(n):
     if n is None:
         return "–"
-    if n >= 1_000_000:
+    if abs(n) >= 1_000_000:
         return f"{n / 1_000_000:.2f}M"
-    return f"{n:,}"
+    return f"{round(n):,}"
 
 
 def detect_ldplayer_dir():
@@ -93,9 +126,8 @@ def bot_running_elsewhere():
 
 
 def run_stats(since):
-    """(matches, gold, pearls) from logs/matches.csv rows written after `since`.
-    Gold/pearls are OCR reads that can glitch: the median of the last 3 rows."""
-    rows = []
+    """Matches, gold, pearls and their hourly averages from logs/matches.csv rows written after `since`."""
+    matches, series = 0, {"gold": [], "pearls": []}
     try:
         with open(MATCHES_CSV, encoding="utf-8", newline="") as f:
             for row in csv.DictReader(f):
@@ -103,17 +135,21 @@ def run_stats(since):
                     t = datetime.strptime(row["time"], "%Y-%m-%d %H:%M:%S").timestamp()
                 except (KeyError, ValueError):
                     continue
-                if t >= since:
-                    rows.append(row)
+                if t < since:
+                    continue
+                matches += 1
+                for name, samples in series.items():
+                    if row.get(name):
+                        samples.append((t, int(row[name])))
     except OSError:
-        return 0, None, None
-
-    def recent(col):
-        vals = [parse_int(r.get(col, "")) for r in rows[-3:]]
-        vals = [v for v in vals if v is not None]
-        return int(statistics.median(vals)) if vals else None
-
-    return len(rows), recent("gold"), recent("pearls")
+        pass
+    stats = {"Matches": str(matches)}
+    for name, samples in series.items():
+        good = without_glitches([v for _, v in samples])
+        stats[name.capitalize()] = short_number(samples[good[-1]][1] if good else None)
+        rate = gold_per_hour if name == "gold" else per_hour
+        stats[f"{name.capitalize()} / hour"] = short_number(rate(samples))
+    return stats
 
 
 class App(ctk.CTk):
@@ -126,6 +162,7 @@ class App(ctk.CTk):
         self.proc = None
         self.started_at = None
         self.lines = queue.Queue()
+        self.last_text = None
         self.status = "Stopped"
 
         self.title(APP_NAME)
@@ -164,35 +201,45 @@ class App(ctk.CTk):
         card.grid(row=1, column=0, sticky="nsew", padx=(24, 12), pady=(8, 24))
         self.settings_card = card
 
-        self._section(card, "WHAT TO FARM")
-        self.mode = ctk.CTkSegmentedButton(card, values=list(MODES), command=self._on_mode, height=40,
-                                           font=ctk.CTkFont(size=15, weight="bold"),
-                                           selected_color=ACCENT, selected_hover_color=ACCENT_HOVER)
+        menu = dict(height=38, font=ctk.CTkFont(size=15), dropdown_font=ctk.CTkFont(size=14), fg_color=TILE,
+                    text_color=("black", "white"), button_color=ACCENT, button_hover_color=ACCENT_HOVER)
+        self._section(card, "MODE")
+        self.mode = ctk.CTkOptionMenu(card, values=list(ABOUT), command=self._on_mode, **menu)
         self.mode.set(self.settings["mode"])
         self.mode.pack(fill="x", padx=20)
-        self.mode_about = ctk.CTkLabel(card, text="", wraplength=350, justify="left", text_color=MUTED)
+        self.mode_about = ctk.CTkLabel(card, text="", wraplength=330, justify="left", text_color=MUTED)
         self.mode_about.pack(anchor="w", padx=20, pady=(8, 0))
 
-        self.limit_title = ctk.CTkLabel(card, text="", font=ctk.CTkFont(size=13, weight="bold"),
-                                        text_color=MUTED)
-        self.limit_title.pack(anchor="w", padx=20, pady=(18, 0))
-        self.limit_value = ctk.CTkLabel(card, text="", font=ctk.CTkFont(size=22, weight="bold"))
-        self.limit_value.pack(anchor="w", padx=20)
-        self.limit = ctk.CTkSlider(card, from_=400, to=4000, number_of_steps=36, command=self._on_limit,
-                                   progress_color=ACCENT, button_color=ACCENT, button_hover_color=ACCENT_HOVER)
-        self.limit.pack(fill="x", padx=20, pady=(4, 0))
+        self.trophy_title = ctk.CTkLabel(card, text="", font=ctk.CTkFont(size=13, weight="bold"), text_color=MUTED)
+        self.trophy_title.pack(anchor="w", padx=20, pady=(16, 6))
+        self.trophies = ctk.CTkOptionMenu(card, command=self._on_trophies, **menu)
+        self.trophies.pack(fill="x", padx=20)
 
-        self._section(card, "MELT ITEMS WHEN GOLD IS ABOVE")
-        self.gold = ctk.CTkComboBox(card, values=GOLD_CHOICES, height=36, font=ctk.CTkFont(size=15),
-                                    button_color=ACCENT, button_hover_color=ACCENT_HOVER)
-        self.gold.set(f"{self.settings['gold']:,}")
+        self.farm_only = ctk.CTkFrame(card, fg_color="transparent")
+        self._section(self.farm_only, "PRIORITY")
+        row = ctk.CTkFrame(self.farm_only, fg_color="transparent")
+        row.pack(fill="x", padx=20)
+        row.grid_columnconfigure((0, 1), weight=1, uniform="priority")
+        self.priority = {}
+        for i, (name, gold) in enumerate(PRIORITY.items()):
+            b = ctk.CTkButton(row, text=name, height=38, font=ctk.CTkFont(size=14, weight="bold"),
+                              command=lambda g=gold: self._set_gold(g))
+            b.grid(row=0, column=i, sticky="ew", padx=(0, 5) if i == 0 else (5, 0))
+            self.priority[name] = b
+        self._section(self.farm_only, "MELT ITEMS WHEN GOLD IS ABOVE")
+        self.gold = ctk.CTkComboBox(self.farm_only, values=GOLD_CHOICES, height=38, font=ctk.CTkFont(size=15),
+                                    dropdown_font=ctk.CTkFont(size=14), button_color=ACCENT,
+                                    button_hover_color=ACCENT_HOVER, command=lambda _: self._show_priority())
+        self.gold.bind("<KeyRelease>", lambda _: self._show_priority())
         self.gold.pack(fill="x", padx=20)
-        ctk.CTkLabel(card, text="Below this the bot sells reward items for gold instead.",
-                     text_color=MUTED).pack(anchor="w", padx=20, pady=(4, 0))
+        ctk.CTkLabel(self.farm_only, text="Melting gives pearls, selling gives gold. If your storage is full "
+                                          "before this amount, the bot notices and melts.",
+                     text_color=MUTED, wraplength=330, justify="left").pack(anchor="w", padx=20, pady=(6, 0))
+        self._set_gold(self.settings["gold"])
 
         self.adv_btn = ctk.CTkButton(card, text="⚙  Advanced settings", fg_color="transparent", hover_color=TILE,
                                      text_color=MUTED, anchor="w", command=self._open_advanced)
-        self.adv_btn.pack(fill="x", padx=12, pady=(14, 0))
+        self.adv_btn.pack(fill="x", padx=12, pady=(12, 0))
 
         self.start_btn = ctk.CTkButton(card, text="Start", height=56, corner_radius=12,
                                        font=ctk.CTkFont(size=20, weight="bold"),
@@ -205,93 +252,109 @@ class App(ctk.CTk):
     def _build_status(self):
         card = ctk.CTkFrame(self, fg_color=CARD, corner_radius=14)
         card.grid(row=1, column=1, sticky="nsew", padx=(12, 24), pady=(8, 24))
-        card.grid_columnconfigure((0, 1, 2, 3), weight=1, uniform="tile")
+        card.grid_columnconfigure(0, weight=1)
         card.grid_rowconfigure(4, weight=1)
-
+        self.tile_box = ctk.CTkFrame(card, fg_color="transparent")
+        self.tile_box.grid(row=0, column=0, sticky="ew", padx=14, pady=(14, 0))
         self.tiles = {}
-        for i, name in enumerate(("Running for", "Matches", "Gold", "Pearls")):
-            tile = ctk.CTkFrame(card, fg_color=TILE, corner_radius=10)
-            tile.grid(row=0, column=i, sticky="ew", padx=(20 if i == 0 else 6, 20 if i == 3 else 6), pady=(20, 0))
-            ctk.CTkLabel(tile, text=name, text_color=MUTED, font=ctk.CTkFont(size=12)).pack(anchor="w", padx=14,
-                                                                                            pady=(10, 0))
-            value = ctk.CTkLabel(tile, text="–", font=ctk.CTkFont(size=22, weight="bold"))
-            value.pack(anchor="w", padx=14, pady=(0, 10))
-            self.tiles[name] = value
 
         ctk.CTkLabel(card, text="BEFORE YOU START", font=ctk.CTkFont(size=13, weight="bold"),
-                     text_color=MUTED).grid(row=1, column=0, columnspan=4, sticky="w", padx=20, pady=(18, 4))
+                     text_color=MUTED).grid(row=1, column=0, sticky="w", padx=20, pady=(18, 4))
         self.checks = ctk.CTkLabel(card, text="", justify="left", anchor="w", font=ctk.CTkFont(size=13))
-        self.checks.grid(row=2, column=0, columnspan=4, sticky="ew", padx=24)
+        self.checks.grid(row=2, column=0, sticky="ew", padx=24)
 
         bar = ctk.CTkFrame(card, fg_color="transparent")
-        bar.grid(row=3, column=0, columnspan=4, sticky="ew", padx=20, pady=(18, 6))
+        bar.grid(row=3, column=0, sticky="ew", padx=20, pady=(18, 6))
         ctk.CTkLabel(bar, text="ACTIVITY", font=ctk.CTkFont(size=13, weight="bold"), text_color=MUTED).pack(side="left")
         ctk.CTkButton(bar, text="Open logs folder", width=130, height=28, fg_color=TILE, hover_color=CARD,
                       text_color=("black", "white"), command=self._open_logs).pack(side="right")
 
         self.log = ctk.CTkTextbox(card, font=ctk.CTkFont(family="Consolas", size=12), wrap="word",
                                   fg_color=("gray97", "gray12"), corner_radius=10)
-        self.log.grid(row=4, column=0, columnspan=4, sticky="nsew", padx=20, pady=(0, 20))
+        self.log.grid(row=4, column=0, sticky="nsew", padx=20, pady=(0, 20))
         self.log.configure(state="disabled")
-        self._log_line("Ready. Open LDPlayer with Royal Revolt 2 installed, choose what to farm and press Start.")
+        self._log_line("Ready. Press Start: LDPlayer and the game open by themselves.")
 
     # ── settings ──────────────────────────────────────────────────────────────
     def _on_mode(self, mode):
         self.settings["mode"] = mode
-        info = MODES[mode]
-        self.mode_about.configure(text=info["about"])
-        self.limit_title.configure(text=info["limit_label"].upper())
-        self.limit.set(self._limit_setting())
-        self._on_limit(self.limit.get())
-        self._refresh_checks()
+        self.mode_about.configure(text=ABOUT[mode])
+        self.trophy_title.configure(text=TROPHY_LABEL[mode])
+        self.trophies.configure(values=[f"{n:,} trophies" for n in TROPHY_CHOICES[mode]])
+        self.trophies.set(f"{self.settings[TROPHY_KEY[mode]]:,} trophies")
+        if mode == FARM:
+            self.farm_only.pack(fill="x", after=self.trophies)
+            self._show_tiles(("Running for", "Gold", "Pearls", "Matches", "Gold / hour", "Pearls / hour"), 3)
+        else:
+            self.farm_only.pack_forget()
+            self._show_tiles(("Running for", "Trophies now", "Matches", "Drop to"), 2)
+            self.tiles["Drop to"].configure(text=f"{self.settings['drop_to']:,}")
 
-    def _limit_key(self):
-        return "trophy_filter" if self.settings["mode"] == "Trophies" else "treasure_max"
+    def _show_tiles(self, names, columns):
+        for child in self.tile_box.winfo_children():
+            child.destroy()
+        for i in range(3):
+            self.tile_box.grid_columnconfigure(i, weight=1 if i < columns else 0, uniform="tile" if i < columns else "")
+        self.tiles = {}
+        for i, name in enumerate(names):
+            tile = ctk.CTkFrame(self.tile_box, fg_color=TILE, corner_radius=10)
+            tile.grid(row=i // columns, column=i % columns, sticky="ew", padx=6, pady=6)
+            ctk.CTkLabel(tile, text=name, text_color=MUTED, font=ctk.CTkFont(size=12)).pack(anchor="w", padx=14,
+                                                                                            pady=(8, 0))
+            value = ctk.CTkLabel(tile, text="–", font=ctk.CTkFont(size=22, weight="bold"))
+            value.pack(anchor="w", padx=14, pady=(0, 8))
+            self.tiles[name] = value
 
-    def _limit_setting(self):
-        return self.settings[self._limit_key()]
+    def _on_trophies(self, text):
+        mode = self.settings["mode"]
+        self.settings[TROPHY_KEY[mode]] = parse_int(text)
+        if mode == DROP:
+            self.tiles["Drop to"].configure(text=f"{parse_int(text):,}")
 
-    def _on_limit(self, value):
-        value = int(round(value / 100) * 100)
-        self.settings[self._limit_key()] = value
-        self.limit_value.configure(text=f"{value:,} trophies")
+    def _set_gold(self, gold):
+        self.gold.set(f"{gold:,}")
+        self._show_priority()
+
+    def _show_priority(self):
+        """The button whose amount is in the gold box is lit, otherwise both are dim."""
+        gold = parse_int(self.gold.get())
+        for name, b in self.priority.items():
+            on = gold == PRIORITY[name]
+            b.configure(fg_color=ACCENT if on else TILE, hover_color=ACCENT_HOVER,
+                        text_color="white" if on else MUTED)
 
     def _refresh_checks(self):
         ld = self.settings["ldplayer_dir"]
         ld_ok = os.path.exists(os.path.join(ld, "ldconsole.exe")) and os.path.exists(os.path.join(ld, "adb.exe"))
         ocr_ok = find_tesseract() is not None
-        gear = "3" if self.settings["mode"] == "Trophies" else "2"
         lines = [
-            f"{'✓' if ld_ok else '✗'}  LDPlayer {'found' if ld_ok else 'not found: set its folder in Advanced settings'}",
-            f"{'✓' if ocr_ok else '✗'}  Tesseract OCR {'found' if ocr_ok else 'not found: see the README'}",
-            "•  In the game: boosted Archer in troop slot 1",
-            f"•  In the game: gear set {gear} is the set to attack with",
+            "✓  LDPlayer found" if ld_ok else "✗  LDPlayer not found: set its folder in Advanced settings",
+            "•  LDPlayer is set to 1600x900 and English",
+            "•  Royal Revolt 2 is installed in it and you are logged in to your account",
+            "•  Boosted Archer in troop slot 1, your attack gear in gear set 3",
         ]
-        if self.settings["mode"] == "Pearls":
-            lines.append("•  In the game: bases added to Favorite Players")
+        if not ocr_ok:
+            lines.insert(1, "✗  Tesseract OCR not found: run start.bat to install it")
         self.checks.configure(text="\n".join(lines))
         return ld_ok, ocr_ok
 
     def _collect(self):
         """Reads the form into self.settings. Returns an error message or None."""
         gold = parse_int(self.gold.get())
-        if gold is None or not 100_000 <= gold <= 32_000_000:
-            return "Gold limit must be between 100,000 and 32,000,000."
-        self.gold.set(f"{gold:,}")
+        if gold is None or not GOLD_MIN <= gold <= GOLD_MAX:
+            return f"The gold limit must be between {GOLD_MIN:,} and {GOLD_MAX:,}."
+        self._set_gold(gold)
         self.settings["gold"] = gold
         return None
 
     def _bot_args(self):
         s = self.settings
-        args = ["--mode", MODES[s["mode"]]["arg"], "--gold", str(s["gold"]),
-                "--port", str(s["port"]), "--ld-index", str(s["ld_index"]),
+        args = ["--gold", str(s["gold"]), "--port", str(s["port"]), "--ld-index", str(s["ld_index"]),
                 "--ldconsole", os.path.join(s["ldplayer_dir"], "ldconsole.exe")]
-        if s["mode"] == "Trophies":
+        if s["mode"] == FARM:
             args += ["--trophy-filter", str(s["trophy_filter"])]
-            if s["drop_trophies"]:
-                args += ["--drop-trophies", "drop_yes"]
         else:
-            args += ["--treasure-max-trophies", str(s["treasure_max"])]
+            args += ["--drop-trophies", "drop_yes", "--drop-to", str(s["drop_to"])]
         return args
 
     # ── run / stop ────────────────────────────────────────────────────────────
@@ -313,8 +376,8 @@ class App(ctk.CTk):
             self._open_advanced()
             return
         if not ocr_ok:
-            messagebox.showerror(APP_NAME, "Tesseract OCR was not found.\n\nInstall it as the README says, "
-                                           "then start again.")
+            messagebox.showerror(APP_NAME, "Tesseract OCR was not found.\n\nRun start.bat to install it, then "
+                                           "start again.")
             return
         if bot_running_elsewhere():
             messagebox.showwarning(APP_NAME, "A bot is already running on this PC (started from another "
@@ -334,7 +397,10 @@ class App(ctk.CTk):
             return
         threading.Thread(target=self._read_output, args=(self.proc,), daemon=True).start()
         self.started_at = time.time()
-        self._log_line(f"Starting: {self.settings['mode']} mode.")
+        self._log_line(f"Starting: {self.settings['mode']}.")
+        for name, tile in self.tiles.items():
+            if name != "Drop to":
+                tile.configure(text="–")
         self._set_status("Starting")
         self._lock_form(True)
 
@@ -361,14 +427,14 @@ class App(ctk.CTk):
         self.proc = None
         self._set_status("Stopped")
         self._lock_form(False)
-        if was_stopping:
+        if was_stopping or code == 0:
             self._log_line("Stopped.")
         else:
-            self._log_line(f"The bot stopped on its own (exit code {code}). See the lines above.")
+            self._log_line(f"The bot stopped on its own (code {code}). The logs folder has the details.")
 
     def _lock_form(self, running):
         state = "disabled" if running else "normal"
-        for w in (self.mode, self.limit, self.gold, self.adv_btn):
+        for w in (self.mode, self.trophies, self.gold, self.adv_btn, *self.priority.values()):
             w.configure(state=state)
         if running:
             self.start_btn.configure(text="Stop", fg_color=RED, hover_color=RED_HOVER)
@@ -391,25 +457,37 @@ class App(ctk.CTk):
                         batch = []
                     self._finished()
                     continue
-                if line and not line.startswith(HIDDEN_LOG_PREFIXES):
-                    batch.append(line)
-                    if self.status == "Starting" and "bot started" in line:
-                        self._set_status("Running")
+                if self.status == "Starting" and "bot started" in line:
+                    self._set_status("Running")
+                own = OWN_TROPHIES.search(line)
+                if own and "Trophies now" in self.tiles:
+                    self.tiles["Trophies now"].configure(text=f"{int(own.group(1)):,}")
+                text = self._friendly(line)
+                if text and text != self.last_text:
+                    self.last_text = text
+                    batch.append(f"{time.strftime('%H:%M:%S')}  {text}")
         except queue.Empty:
             pass
         if batch:
             self._log_lines(batch)
         self.after(200, self._pump)
 
+    @staticmethod
+    def _friendly(line):
+        for pattern, text in ACTIVITY:
+            m = pattern.search(line)
+            if m:
+                return m.expand(text)
+        return None
+
     def _tick(self):
         if self.started_at and self.proc is not None:
             secs = int(time.time() - self.started_at)
             self.tiles["Running for"].configure(text=f"{secs // 3600}:{secs // 60 % 60:02d}:{secs % 60:02d}")
             if secs % 5 == 0:
-                matches, gold, pearls = run_stats(self.started_at)
-                self.tiles["Matches"].configure(text=str(matches))
-                self.tiles["Gold"].configure(text=short_number(gold))
-                self.tiles["Pearls"].configure(text=short_number(pearls))
+                for name, value in run_stats(self.started_at).items():
+                    if name in self.tiles:
+                        self.tiles[name].configure(text=value)
         self.after(1000, self._tick)
 
     def _log_line(self, line):
@@ -471,11 +549,6 @@ class AdvancedDialog(ctk.CTkToplevel):
         ctk.CTkLabel(self, text="Instance 0 uses port 5555, instance 1 uses 5557, and so on.",
                      text_color=MUTED).grid(row=4, column=1, columnspan=2, sticky="w")
 
-        self.drop = ctk.CTkSwitch(self, text="Lose trophies on purpose (Trophies mode)", progress_color=ACCENT)
-        if s["drop_trophies"]:
-            self.drop.select()
-        self.drop.grid(row=5, column=0, columnspan=3, sticky="w", padx=20, pady=(14, 6))
-
         buttons = ctk.CTkFrame(self, fg_color="transparent")
         buttons.grid(row=6, column=0, columnspan=3, sticky="e", padx=20, pady=(14, 18))
         ctk.CTkButton(buttons, text="Cancel", width=100, fg_color=TILE, hover_color=CARD,
@@ -503,8 +576,7 @@ class AdvancedDialog(ctk.CTkToplevel):
         if port is None or not 1 <= port <= 65535:
             messagebox.showerror(APP_NAME, "ADB port must be a number (5555 for the first instance).", parent=self)
             return
-        self.app.settings.update(ldplayer_dir=self.ld_dir.get().strip(), ld_index=index, port=port,
-                                 drop_trophies=bool(self.drop.get()))
+        self.app.settings.update(ldplayer_dir=self.ld_dir.get().strip(), ld_index=index, port=port)
         save_settings(self.app.settings)
         self.app._refresh_checks()
         self.destroy()
