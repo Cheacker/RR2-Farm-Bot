@@ -2,7 +2,7 @@
 Live screenshot tool — crops and saves templates from the emulator.
 
 Usage:
-  python recrop.py
+  python tools/recrop.py
 """
 import cv2
 import numpy as np

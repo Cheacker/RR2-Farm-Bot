@@ -7,10 +7,10 @@ This tool never talks to ADB at all, so it's safe to use any time, even
 while the bot is running.
 
 Usage:
-  python crop_from_file.py <screenshot_path> <template_name>
+  python tools/crop_from_file.py <screenshot_path> <template_name>
 
 Example:
-  python crop_from_file.py captured_inactives/20260816_120501_unrecognized.png btn_attack_start_gray_2
+  python tools/crop_from_file.py captured_inactives/20260816_120501_unrecognized.png btn_attack_start_gray_2
 """
 import cv2
 import os
@@ -41,7 +41,7 @@ def crop_and_save(img, template_name):
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
-        print("Usage: python crop_from_file.py <screenshot_path> <template_name>")
+        print("Usage: python tools/crop_from_file.py <screenshot_path> <template_name>")
         sys.exit(1)
     img_path, template_name = sys.argv[1], sys.argv[2]
     img = cv2.imread(img_path)
