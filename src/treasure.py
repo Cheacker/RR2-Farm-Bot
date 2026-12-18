@@ -131,13 +131,14 @@ class PathFollower:
 
     Feedback: the king's icon on the top progress bar moves right as he advances.
     Keep the heading while it advances, otherwise try the nearest untried heading
-    (±45°, ±90°, ..., reversing last). At the castle the finger is lifted and only
+    (±45°, ±90°, ..., reversing last). Every card is cast before the first step. At the castle the finger is lifted and only
     spells are cast. Troops/spells/archers are spammed by key all match."""
 
     CENTER, RADIUS = (800, 380), 230      # the king is roughly at screen centre
     SAFE = (550, 150, 1050, 600)          # finger targets: away from every button
     ANGLES = list(range(0, 360, 45))
     END_X = 1120                          # icon x at the castle
+    OPENING_WAIT = 2.0                    # s between the opening spells and the first step
 
     def __init__(self, touch, vision):
         self.t, self.v = touch, vision
@@ -163,6 +164,9 @@ class PathFollower:
         return pos[0] if pos else None
 
     def start(self):
+        # spells first: walking off at once left the treasures by the gate outside the blast
+        self.t.keys("1235q67w")
+        time.sleep(self.OPENING_WAIT)
         self.t.down(*self._target(self.heading))
 
     def stop(self):
