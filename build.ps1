@@ -1,11 +1,10 @@
-# Builds the Windows app: dist\RR2Bot\RR2Bot.exe and dist\RR2Bot-v<version>-windows.zip.
+# Builds the Windows app: dist\RR2Bot\RR2Bot.exe and dist\RR2Bot-windows.zip.
 # Needs uv and Tesseract OCR (copied into the app so users don't install it).
 param([string]$TesseractDir = "C:\Program Files\Tesseract-OCR")
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
 if (-not (Test-Path "$TesseractDir\tesseract.exe")) { throw "Tesseract not found in $TesseractDir" }
-$version = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
 
 uv sync
 uv run pyinstaller --noconfirm --clean --onedir --console --name RR2Bot `
@@ -20,7 +19,7 @@ Copy-Item "$TesseractDir\doc" "$app\tesseract\doc" -Recurse -Force    # Tesserac
 Copy-Item "$TesseractDir\tessdata\eng.traineddata" "$app\tesseract\tessdata" -Force
 Copy-Item LICENSE "$app\LICENSE.txt" -Force
 
-$zip = "dist\RR2Bot-v$version-windows.zip"
+$zip = "dist\RR2Bot-windows.zip"     # fixed name: the README links straight to it
 if (Test-Path $zip) { Remove-Item $zip }
 Compress-Archive -Path $app -DestinationPath $zip
 Write-Host "Built $app\RR2Bot.exe and $zip"
