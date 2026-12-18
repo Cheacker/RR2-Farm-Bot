@@ -36,3 +36,24 @@ def acquire(path, what):
     f.flush()
     _held.append(f)
     return None
+
+
+def is_held(path):
+    """True if another process holds the lock at `path`. Does not take it."""
+    if not os.path.exists(path):
+        return False
+    with open(path, "a+", encoding="utf-8") as f:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            return True
+    return False

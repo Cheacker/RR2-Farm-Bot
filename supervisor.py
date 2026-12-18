@@ -15,22 +15,20 @@ so a wedged emulator is reset as well.
 Usage (all arguments after the script name are passed to bot.py unchanged):
   uv run python supervisor.py --trophy-filter 600 --gold 1000000
 Stop with Ctrl+C in this window.
-Only one supervisor runs at a time (logs/supervisor.lock); a second one exits at once.
+Only one supervisor runs at a time (paths.LOCK_DIR); a second one exits at once.
 """
 import os
 import subprocess
 import sys
 import time
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
-BOT = os.path.join(ROOT, "src", "bot.py")
-LOG_DIR = os.path.join(ROOT, "logs")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "src"))
+import instance_lock  # noqa: E402
+from paths import ROOT, LOG_DIR, LOCK_DIR, python_command  # noqa: E402
+
 HEARTBEAT = os.path.join(LOG_DIR, "heartbeat.txt")
 SUPERVISOR_LOG = os.path.join(LOG_DIR, "supervisor.log")
-SUPERVISOR_LOCK = os.path.join(LOG_DIR, "supervisor.lock")
-
-sys.path.insert(0, os.path.join(ROOT, "src"))
-import instance_lock  # noqa: E402
+SUPERVISOR_LOCK = os.path.join(LOCK_DIR, "supervisor.lock")
 
 HEARTBEAT_TIMEOUT = 300   # s without a heartbeat → bot considered hung
 FRAME_TIMEOUT = 10 * 60   # s without a good screen frame → bot considered blind
@@ -86,7 +84,7 @@ def run_once(bot_args):
     except OSError:
         pass
     env = dict(os.environ, PYTHONIOENCODING="utf-8")  # bot prints "→"; cp1252 pipes can't
-    proc = subprocess.Popen([sys.executable, "-u", BOT, *bot_args], cwd=ROOT, env=env)
+    proc = subprocess.Popen(python_command("bot", bot_args), cwd=ROOT, env=env)
     log(f"bot started (pid {proc.pid}) args={' '.join(bot_args) or '(defaults)'}")
     seen_heartbeat = False
     last_ok = start
@@ -123,8 +121,8 @@ def run_once(bot_args):
         raise
 
 
-def main():
-    bot_args = sys.argv[1:]
+def main(argv=None):
+    bot_args = sys.argv[1:] if argv is None else argv
     holder = instance_lock.acquire(SUPERVISOR_LOCK, "supervisor")
     if holder is not None:
         log(f"another supervisor is already running ({holder}); not starting a second one")

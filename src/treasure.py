@@ -13,7 +13,7 @@ import time
 import cv2
 import numpy as np
 
-ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from paths import ROOT as ROOT_DIR
 BASES_DIR = os.path.join(ROOT_DIR, "treasure_bases")   # local, gitignored (name crops)
 BASES_JSON = os.path.join(BASES_DIR, "bases.json")
 

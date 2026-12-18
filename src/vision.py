@@ -3,8 +3,9 @@ import numpy as np
 import os
 import pytesseract
 
-# Default Tesseract path on Windows — change if installed elsewhere
-pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+from paths import TEMPLATE_DIR, find_tesseract
+
+pytesseract.pytesseract.tesseract_cmd = find_tesseract() or "tesseract"
 
 # Name region relative to sword icon center:
 # sword center ~(1350,340) → name top-left offset (-705, -20), size 525x40
@@ -79,8 +80,7 @@ DEFAULT_REGIONS = {
 class VisionInterpreter:
     def __init__(self, template_dir=None):
         if template_dir is None:
-            base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-            self.template_dir = os.path.join(base_dir, "En_Templates")
+            self.template_dir = TEMPLATE_DIR
         else:
             self.template_dir = template_dir
         self.templates = {}

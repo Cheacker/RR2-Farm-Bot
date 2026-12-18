@@ -6,6 +6,7 @@ Uzun vadeli plan ve keşif bulguları: `YOL_HARITASI.md`.
 ## 1. Mimari
 
 ```
+app.py → src/gui.py (control panel, §7) ── starts ──► supervisor.py
 supervisor.py ── başlatır/izler ──► src/bot.py (RR2Bot)
                  logs/heartbeat.txt     │
                                         ├─ controller.py  ADB: screencap, tap, swipe, keyevent, restart_game,
@@ -72,7 +73,9 @@ Ana döngü (`RR2Bot.loop`), her turda:
 - **Two supervisors at once (2026-11-29):** a second supervisor started from another terminal tab ran next to
   the first; two bots drove the same emulator and recorded 3 match pairs twice (moved to
   `logs/treasure_frames_duplicates/`). Now `src/instance_lock.py` (OS file lock, freed on exit/crash) allows one
-  supervisor (`logs/supervisor.lock`, a second exits with code 1) and one bot (`logs/bot.lock`, exit code 3).
+  supervisor (`supervisor.lock`, a second exits with code 1) and one bot (`bot.lock`, exit code 3). Since
+  2026-12-18 the locks live in `paths.LOCK_DIR` (`%LOCALAPPDATA%\RR2FarmBot`), so the packaged app, the source
+  checkout and any other copy see each other.
 - **PC sleep = blind bot:** 2026-11-29 01:35-09:44 no screen frames (likely Windows sleep); the supervisor
   restarts the bot on wake. Disable sleep for overnight data runs.
 - **`ldconsole quit` zaman aşımı** bir kez eklenip geri alındı (f0770e1 → 3545cae, sebep belirtilmemiş). Takılırsa
@@ -161,3 +164,26 @@ Ana döngü (`RR2Bot.loop`), her turda:
 - `btn_sell` konumu: ilk görüldüğünde (fail_debug) bölge ekle.
 - Maç sonu altın OCR'ı tutarsız olabilir (ardışık maçlarda 1.09M → 0.96M → 2.31M); incele.
 - Faz 1-4: `YOL_HARITASI.md`.
+
+## 7. Control panel app and release (2026-12-18)
+
+- `app.py` is the single entry point: no arguments = control panel (`src/gui.py`, CustomTkinter);
+  `--supervisor ...` / `--bot ...` run `supervisor.main()` / `bot.main()`. The packaged exe re-launches itself
+  with those flags (`paths.python_command`), the source checkout runs `python -u supervisor.py` / `src/bot.py`.
+- `src/paths.py`: `ROOT` = repo root, or the exe's folder when frozen (templates, `logs/`, `player_data.json`,
+  `settings.json` all live there); `find_tesseract()` prefers the bundled `tesseract/` folder.
+- The panel starts the supervisor with `CREATE_NO_WINDOW` and reads its stdout (the bot inherits the pipe);
+  Stop = `taskkill /T /F` on the supervisor. LDPlayer's folder is put first on the child's PATH so `adb` works
+  without a PATH setup. Stats come from `logs/matches.csv` rows written since Start (gold/pearls = median of the
+  last 3 rows; the OCR glitches now and then).
+- The exe is a console program whose window `gui.hide_own_console()` hides: as a windowed program every `adb`
+  call of the bot would flash a console window. Same reason `start.bat` runs `pythonw` for the panel but the
+  panel runs `python.exe` for the supervisor.
+- Build: `build.ps1` (PyInstaller onedir + En_Templates + Tesseract exe/dlls/eng.traineddata/license → zip).
+  Release: push a tag `vX.Y.Z` → `.github/workflows/release.yml` builds on windows-latest (Tesseract from choco)
+  and publishes the zip with that version's `CHANGELOG.md` section.
+- Pitfall: never test the packaged exe with `--supervisor`/`--bot` (other than `--help`) while a bot runs from
+  the checkout: it really starts a bot, which restarts LDPlayer.
+- Requirements stated in the README come from the code: `btn_archer` (boosted Archer card, pink glow) is the
+  match-start anchor, so a boosted Archer in troop slot 1 is required; ATTACK_PREP taps gear set 3 (farm) or 2
+  (treasure).

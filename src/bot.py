@@ -10,16 +10,15 @@ import numpy as np
 from controller import ADBController
 from vision import VisionInterpreter, FULL
 from player_db import PlayerDB
+from paths import ROOT as ROOT_DIR, LOG_DIR, LOCK_DIR, TEMPLATE_DIR
 from treasure import (TreasureBases, PathFollower, FrameRecorder, read_hidden_treasures, write_treasure_row,
                       FAV_ROW_TROPHIES, FAV_ROW_NAME)
 
-ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FAIL_DEBUG_DIR = os.path.join(ROOT_DIR, "fail_debug")
 os.makedirs(FAIL_DEBUG_DIR, exist_ok=True)
 
 # Persistent run records (gitignored). Unlike session_log.txt these are appended
 # across runs, so a 24h+ run can be reviewed afterwards with tools/report.py.
-LOG_DIR        = os.path.join(ROOT_DIR, "logs")
 os.makedirs(LOG_DIR, exist_ok=True)
 MATCHES_CSV    = os.path.join(LOG_DIR, "matches.csv")   # one row per finished match
 EVENTS_CSV     = os.path.join(LOG_DIR, "events.csv")    # restarts, popups, recoveries
@@ -30,13 +29,13 @@ TREASURE_FRAMES = os.path.join(LOG_DIR, "treasure_frames")  # every in-match fra
 HEARTBEAT_EVERY = 2  # seconds between heartbeat writes
 KEEP_RUN_LOGS   = 30 # bot_*.log files kept in logs/
 
-CAPTURED_INACTIVES_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "captured_inactives")
+CAPTURED_INACTIVES_DIR = os.path.join(ROOT_DIR, "captured_inactives")
 os.makedirs(CAPTURED_INACTIVES_DIR, exist_ok=True)
 
 # Per-hour debug log: cleared at the start of every bot run (not accumulated
 # across runs) -- meant for "what happened during this specific session",
 # not a long-term history file.
-SESSION_LOG_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "session_log.txt")
+SESSION_LOG_PATH = os.path.join(ROOT_DIR, "session_log.txt")
 
 RR2_PACKAGE            = "com.flaregames.rrtournament"
 RESTART_GAME_WAIT      = 18  # seconds to wait after restart_game()/a HOME popup dismissal
@@ -1756,7 +1755,7 @@ def setup_run_log():
     print(f"[LOG] Console output is also written to {path}")
 
 
-if __name__ == "__main__":
+def main(argv=None):
     setup_run_log()
     parser = argparse.ArgumentParser(description="Royal Revolt 2 Farm Bot")
     parser.add_argument("--port", type=int, default=5555,
@@ -1784,7 +1783,7 @@ if __name__ == "__main__":
                              "forever via the static 'New Opponent' button, saving a screenshot to "
                              "captured_inactives/ whenever neither the yellow nor gray attack button "
                              "is recognized within 10s. Crop the results offline with crop_from_file.py.")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     # Validate ranges
     # Any valid TCP port — different emulators use very different ADB port
@@ -1799,7 +1798,7 @@ if __name__ == "__main__":
     # One bot per machine: two bots on the same emulator fight over every tap.
     import instance_lock
     _holder = instance_lock.acquire(
-        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "logs", "bot.lock"), "bot")
+        os.path.join(LOCK_DIR, "bot.lock"), "bot")
     if _holder is not None:
         print(f"[ERROR] Another bot is already running ({_holder}). Stop it first.")
         sys.exit(3)
@@ -1809,8 +1808,7 @@ if __name__ == "__main__":
     drop_trophies  = args.drop_trophies == "drop_yes"
     port           = args.port
 
-    base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    template_dir = os.path.join(base, "En_Templates")
+    template_dir = TEMPLATE_DIR
 
     ldconsole = args.ldconsole or find_ldconsole()
     print(f"Port: {port} | LD index: {args.ld_index} | ldconsole: {ldconsole or 'not found — pass --ldconsole'} | "
@@ -1821,3 +1819,7 @@ if __name__ == "__main__":
                  capture_inactives=args.capture_inactives,
                  mode=args.mode, treasure_max_trophies=args.treasure_max_trophies)
     bot.loop()
+
+
+if __name__ == "__main__":
+    main()
