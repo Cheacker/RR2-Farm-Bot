@@ -15,6 +15,7 @@ Mouse:  left drag = box around the treasure (preferred: gives its size)   left c
         right click = remove the nearest mark, or dismiss the nearest suggestion (saved as a "not a treasure" example)
 Keys:   d / right arrow / space = next frame    a / left arrow = previous frame    n = next match
         1 = class "treasure" (the item on the ground)   2 = class "beam" (foot of a light beam)
+        3 = class "spark" (the burst of light where a treasure first appears, no beam yet)
         h = glow heat map on/off   c = copy the previous frame's marks   q / Esc = save and quit
         s = beam suggestions on/off (yellow dashed circles)   g = take every suggestion as a "beam" mark
         x = skip this frame on/off (treasure hidden, e.g. behind a tower: the frame stays out of the dataset)
@@ -37,8 +38,8 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 from treasure_vision import beam_candidates, glow_overlay  # noqa: E402
 
 FRAMES_DIR = os.path.join(ROOT, "logs", "treasure_frames")
-CLASSES = {ord("1"): "treasure", ord("2"): "beam"}
-COLORS = {"treasure": (0, 255, 0), "beam": (0, 200, 255)}
+CLASSES = {ord("1"): "treasure", ord("2"): "beam", ord("3"): "spark"}
+COLORS = {"treasure": (0, 255, 0), "beam": (0, 200, 255), "spark": (255, 0, 255)}
 REMOVE_RADIUS = 40
 HINT_RADIUS = 50
 # arrow keys (waitKeyEx codes, Windows and GTK): left = previous frame, right = next frame
@@ -136,7 +137,7 @@ def render(frame, marks, cls, heat, header, scale, hints=(), heat_img=None, skip
                 (255, 255, 255), 2)
     h = img.shape[0]
     cv2.rectangle(img, (0, h - 30), (img.shape[1], h), (0, 0, 0), -1)
-    cv2.putText(img, "<- / a: previous   -> / d / space: next   n: next match   1 treasure  2 beam   "
+    cv2.putText(img, "<- / a: previous   -> / d / space: next   n: next match   1 treasure  2 beam  3 spark   "
                 "x skip   h heat   s hints   q quit", (8, h - 9), 0, 0.6, (200, 200, 200), 1)
     if scale != 1.0:
         img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)

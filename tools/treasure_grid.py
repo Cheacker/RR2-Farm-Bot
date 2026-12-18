@@ -24,7 +24,7 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRAMES_DIR = os.path.join(ROOT, "logs", "treasure_frames")
-COLORS = {"treasure": (0, 255, 0), "beam": (0, 200, 255)}
+COLORS = {"treasure": (0, 255, 0), "beam": (0, 200, 255), "spark": (255, 0, 255)}
 ARROWS = {2424832: ord("a"), 65361: ord("a"), 2555904: ord("d"), 65363: ord("d")}
 COLS = ROWS = 4
 BAR = 26
@@ -66,7 +66,8 @@ def tile(item, tw, th):
     bar = np.zeros((BAR, tw, 3), np.uint8)
     n_t = sum(m["cls"] == "treasure" for m in marks)
     n_b = sum(m["cls"] == "beam" for m in marks)
-    tag = "SKIPPED" if skipped else (f"T{n_t} B{n_b}" if marks else "no marks")
+    n_s = sum(m["cls"] == "spark" for m in marks)
+    tag = "SKIPPED" if skipped else (f"T{n_t} B{n_b} S{n_s}" if marks else "no marks")
     cv2.putText(bar, f"{os.path.basename(match_dir)[-13:]} {fname[:6]}  {tag}", (4, 18), 0, 0.5,
                 (0, 0, 255) if skipped else (255, 255, 255), 1)
     return np.vstack([img, bar])
