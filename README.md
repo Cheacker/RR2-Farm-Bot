@@ -20,13 +20,13 @@ the screen like a player would. Built with Python, OpenCV and Tesseract.
 #### • A boosted Archer is in troop slot 1
 #### • Your attack gear is in gear set 3
 
-# How to run
+## How to run
 
-## 1. Download the zip above and unzip it
-## 2. Open RR2Bot.exe
-### If Windows shows a blue warning: More info → Run anyway
-## 3. Pick your settings and press Start
-### LDPlayer and the game open by themselves. Don't click inside LDPlayer while the bot runs.
+### 1. Download the zip above and unzip it
+### 2. Open RR2Bot.exe
+#### If Windows shows a blue warning: More info → Run anyway
+### 3. Pick your settings and press Start
+#### LDPlayer and the game open by themselves. Don't click inside LDPlayer while the bot runs.
 
 # Settings
 
