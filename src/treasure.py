@@ -30,7 +30,7 @@ def _gray(img):
 class TreasureBases:
     """Favorite bases recognised by an image of their name (OCR can't read many of the
     names, e.g. Vietnamese or the italic list font). Persists attack history and the
-    bases where the king died early on the path twice (those are never attacked again)."""
+    bases where the king died on the path twice (those are never attacked again)."""
 
     def __init__(self):
         os.makedirs(BASES_DIR, exist_ok=True)
@@ -94,11 +94,11 @@ class TreasureBases:
         self.meta[bid]["ban_reason"] = reason
         self._save()
 
-    def note_early_death(self, bid, reason, limit=2):
-        """Count a death early on the path; ban the base at `limit`. Returns True if banned."""
+    def note_path_death(self, bid, reason, limit=2):
+        """Count a death on the path (before the castle); ban the base at `limit`. Returns True if banned."""
         m = self.meta[bid]
-        m["early_deaths"] = m.get("early_deaths", 0) + 1
-        if m["early_deaths"] >= limit:
+        m["path_deaths"] = m.get("path_deaths", 0) + 1
+        if m["path_deaths"] >= limit:
             self.ban(bid, reason)
             return True
         self._save()
@@ -138,7 +138,6 @@ class PathFollower:
     SAFE = (550, 150, 1050, 600)          # finger targets: away from every button
     ANGLES = list(range(0, 360, 45))
     END_X = 1120                          # icon x at the castle
-    NEAR_X = 900                          # a death past this icon x doesn't count against the base
 
     def __init__(self, touch, vision):
         self.t, self.v = touch, vision
