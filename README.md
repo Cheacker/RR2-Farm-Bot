@@ -3,32 +3,29 @@
 A bot that plays Royal Revolt 2 for you in the LDPlayer emulator and farms gold and pearls for hours. It only taps
 the screen like a player would. Built with Python, OpenCV and Tesseract.
 
-# [⬇ Download for Windows](https://github.com/Cheacker/RR2-Farm-Bot/releases/latest/download/RR2Bot-windows.zip)
+### [⬇ Download for Windows](https://github.com/Cheacker/RR2-Farm-Bot/releases/latest/download/RR2Bot-windows.zip)
 
 ![The control panel](docs/app.png)
 
-# What you need
+## What you need
 
-## 1. Windows 10 or 11
+1. **Windows 10 or 11**
+2. **[LDPlayer 9](https://www.ldplayer.net/)**, set to:
+   - resolution **1600x900**
+   - Android language **English**
+3. **Royal Revolt 2** installed in LDPlayer, where:
+   - you are **logged in to your account**
+   - a **boosted Archer** is in troop slot 1
+   - your attack gear is in **gear set 3**
 
-## 2. [LDPlayer 9](https://www.ldplayer.net/)
-### • Resolution: 1600x900
-### • Android language: English
+## How to run
 
-## 3. Royal Revolt 2 inside LDPlayer
-### • You are logged in to your account
-### • A boosted Archer is in troop slot 1
-### • Your attack gear is in gear set 3
+1. Download the zip above and unzip it.
+2. Open **RR2Bot.exe**. If Windows shows a blue warning, click **More info → Run anyway**.
+3. Pick your settings and press **Start**. LDPlayer and the game open by themselves. Don't click inside LDPlayer while
+   the bot runs.
 
-# How to run
-
-## 1. Download the zip above and unzip it
-## 2. Open RR2Bot.exe
-### If Windows shows a blue warning: More info → Run anyway
-## 3. Pick your settings and press Start
-### LDPlayer and the game open by themselves. Don't click inside LDPlayer while the bot runs.
-
-# Settings
+## Settings
 
 | Setting | What it does |
 |---|---|
@@ -37,7 +34,7 @@ the screen like a player would. Built with Python, OpenCV and Tesseract.
 | **Your gold storage** | How much gold your castle can hold. |
 | **Melt above** | Below this much gold items are sold, above it they are melted. At most 1,000,000 under your storage. |
 
-# How it works
+## How it works
 
 ```
 Control panel  →  Supervisor  →  Bot  ⇄  LDPlayer
