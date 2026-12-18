@@ -189,9 +189,10 @@ Ana döngü (`RR2Bot.loop`), her turda:
   match-start anchor, so a boosted Archer in troop slot 1 is required; ATTACK_PREP taps gear set 3 (farm) or 2
   (treasure).
 - Treasure mode is command line only (`--mode treasure`); the panel offers Farming and Drop trophies (2026-12-19).
-- **Full storage** (`stats.StorageWatch`, user's rule): no 1M growth over 15 matches = storage full, melt although
-  gold is under `--gold`; ends when gold moves 1M from that level. Replay on 2026-11/12 `matches.csv`: every real
-  full storage (28M) caught; 2 early alarms in 7 runs at 4-5M, both ended by themselves.
+- **Gold storage** (user's rule, 2026-12-19): the player enters the storage size in the panel (2M-28M); "Melt above"
+  can be at most 1M below it, and "Prioritize gold" means exactly that. The bot only gets `--gold`. Guessing a full
+  storage from gold that stops growing was tried and dropped (early alarms at 4-5M).
+- **Gold / hour** leaves out the time the storage is full (from 98% of its size until gold is 1M below it).
 - **MELT can be inactive** for about 2 h after melting an expensive item (user): the bot then sells, by design.
 - **Drop trophies:** `--drop-to N` ends the run at N trophies: bot exits with `paths.EXIT_DONE`, the supervisor stops
   too. A fall of over 300 trophies between two readings counts as a misread unless the next reading repeats it.

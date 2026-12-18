@@ -3,8 +3,8 @@
 ## 0.3.0
 
 - Modes: Farming, or Drop trophies down to a number you pick (the bot stops there).
-- Prioritize gold or pearls with one click, or set your own gold limit (100,000 - 28,000,000).
-- Full gold storage is noticed: if gold stops growing for 15 matches, items are melted for pearls.
+- Prioritize gold or pearls with one click, or set your own gold limit.
+- Tell the bot how big your gold storage is (2,000,000 - 28,000,000): items are melted before it fills up.
 - The panel shows gold and pearls per hour, and its activity list is in plain words.
 
 ## 0.2.0
