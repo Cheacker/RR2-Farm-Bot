@@ -13,3 +13,9 @@ logs/
 .venv/
 treasure_bases/
 dataset/
+
+# app build and user settings
+dist/
+build/
+*.spec
+settings.json

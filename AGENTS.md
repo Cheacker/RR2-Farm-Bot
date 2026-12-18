@@ -1,6 +1,7 @@
 # Royal Revolt 2 Farm Bot
 
 ADB-based farm bot for Royal Revolt 2 on LDPlayer 9. The user speaks Turkish (reply in the prompt's language).
+Users run it from a control panel app (`app.py` → `src/gui.py`), released as a zip by GitHub Actions.
 Vision: OpenCV `TM_CCOEFF_NORMED` template matching (per region) + Tesseract OCR (numbers/names only).
 Details: `HANDOVER.md` (read the relevant section before touching an area). Plan: `YOL_HARITASI.md`.
 Build/run steps: `BUILD.md`.
@@ -9,6 +10,8 @@ Build/run steps: `BUILD.md`.
 
 ```powershell
 uv sync
+uv run python app.py                                             # control panel (users: start.bat or RR2Bot.exe)
+.\build.ps1                                                      # packaged app -> dist\RR2Bot\RR2Bot.exe + zip
 uv run python supervisor.py --trophy-filter 600 --gold 1000000   # supervised, for 24h+ runs
 uv run python src/bot.py --trophy-filter 600                     # one-off run
 uv run python src/bot.py --mode treasure                         # treasure mode (favorites, gear set 2)
@@ -33,15 +36,19 @@ Options: `--port 5555`, `--ld-index 0`, `--ldconsole`, `--trophy-filter 600` (40
 ## Layout
 
 ```
+app.py                  entry point: control panel, or --supervisor / --bot (used by the packaged exe)
+src/gui.py              control panel (CustomTkinter): mode, limits, Start/Stop, live log, stats
+src/paths.py            ROOT (repo or exe folder), LOCK_DIR, bundled Tesseract, child command lines
 src/bot.py              RR2Bot: state machine, interrupts, logs
 src/treasure.py         treasure mode: favorites navigation, PathFollower, FrameRecorder, treasures.csv
 src/treasure_vision.py  treasure detection helpers (glow map, HUD mask, crop, camera shift, beam tracks)
 src/controller.py       ADB (every shell call has a timeout), real-finger touch()
 src/vision.py           DEFAULT_REGIONS, find_template(region=None|FULL|box), OCR
 src/player_db.py        player_data.json (active 15 min / permanently unattackable)
-src/instance_lock.py    one supervisor / one bot at a time (logs/*.lock, OS lock freed on exit)
+src/instance_lock.py    one supervisor / one bot at a time (%LOCALAPPDATA%\RR2FarmBot\*.lock, freed on exit)
 supervisor.py           starts the bot, watches heartbeat, restarts on crash/hang
-tools/                  report.py, check_regions.py, treasure_label.py, treasure_grid.py, treasure_dataset.py
+tools/                  report.py, check_regions.py, treasure_*.py, recrop.py / get_coords.py / crop_from_file.py
+start.bat, build.ps1    one-click run from source; app build (also run by .github/workflows/release.yml)
 En_Templates/           templates (.png)
 logs/                   bot_*.log, matches.csv, events.csv, treasures.csv, treasure_frames/, heartbeat.txt (gitignored)
 dataset/                generated crops (gitignored)
@@ -64,3 +71,7 @@ fail_debug/, dev_tools/ local only; dev_tools/atlas_2026-11-21 has player names,
 - New template: add its region to `DEFAULT_REGIONS`, verify with `check_regions.py`.
 - During exploration don't analyse frames while in a match (~1:40); script the inputs, record with `screenrecord`.
 - Commit messages in English; stage changed files by name. Version: `pyproject.toml`, notes `CHANGELOG.md`.
+- GitHub shows `main` (default branch); work happens on `master`. Push both: `git push origin master master:main`.
+  Release = tag `vX.Y.Z` pushed → Actions builds and publishes the app zip.
+- README is for players only (what it is, what you need, how to run, a glimpse of the architecture): no
+  developer or troubleshooting content. Developer knowledge goes to `HANDOVER.md`.

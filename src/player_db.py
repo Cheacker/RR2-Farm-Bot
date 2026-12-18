@@ -2,7 +2,9 @@ import time
 import json
 import os
 
-DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "player_data.json")
+from paths import ROOT
+
+DB_PATH = os.path.join(ROOT, "player_data.json")
 
 ACTIVE_DURATION = 900  # seconds a player is considered active (15 minutes)
 META_KEY        = "__meta__"
