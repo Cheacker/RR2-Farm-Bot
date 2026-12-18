@@ -16,6 +16,10 @@ Mouse:  left drag = box around the treasure (preferred: gives its size)   left c
 Keys:   d / right arrow / space = next frame    a / left arrow = previous frame    n = next match
         1 = class "treasure" (the item on the ground)   2 = class "beam" (foot of a light beam)
         3 = class "spark" (the burst of light where a treasure first appears, no beam yet)
+        4 = beam line: drag from the highest visible point of a beam down to where it meets the ground
+            (the treasure); drag to the frame edge if the foot is off screen
+        o = occlusion of the last mark: line foot visible -> under a unit -> under the HUD -> off screen;
+            treasure/spark box fully visible -> partly hidden
         h = glow heat map on/off   c = copy the previous frame's marks   q / Esc = save and quit
         s = beam suggestions on/off (yellow dashed circles)   g = take every suggestion as a "beam" mark
         x = skip this frame on/off (treasure hidden, e.g. behind a tower: the frame stays out of the dataset)
@@ -38,8 +42,10 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 from treasure_vision import beam_candidates, glow_overlay  # noqa: E402
 
 FRAMES_DIR = os.path.join(ROOT, "logs", "treasure_frames")
-CLASSES = {ord("1"): "treasure", ord("2"): "beam", ord("3"): "spark"}
-COLORS = {"treasure": (0, 255, 0), "beam": (0, 200, 255), "spark": (255, 0, 255)}
+CLASSES = {ord("1"): "treasure", ord("2"): "beam", ord("3"): "spark", ord("4"): "line"}
+COLORS = {"treasure": (0, 255, 0), "beam": (0, 200, 255), "spark": (255, 0, 255), "line": (255, 255, 0)}
+FOOT_STATES = ["visible", "unit", "hud", "offscreen"]    # where a beam line's foot is
+FOOT_TAGS = {"visible": "", "unit": " unit", "hud": " HUD", "offscreen": " off"}
 REMOVE_RADIUS = 40
 HINT_RADIUS = 50
 # arrow keys (waitKeyEx codes, Windows and GTK): left = previous frame, right = next frame
@@ -76,11 +82,35 @@ def result_text(match_dir):
 
 
 def make_mark(x0, y0, x1, y1, cls):
-    """A click gives a point mark; a drag of at least MIN_BOX px gives a box (centre + size)."""
-    if abs(x1 - x0) < MIN_BOX and abs(y1 - y0) < MIN_BOX:
+    """A click gives a point mark; a drag of at least MIN_BOX px gives a box (centre + size).
+    A "line" mark needs a drag: (x0, y0) = top of the beam, (x1, y1) = its foot; x, y = the foot."""
+    short = abs(x1 - x0) < MIN_BOX and abs(y1 - y0) < MIN_BOX
+    if cls == "line":
+        return None if short else {"x": x1, "y": y1, "x1": x0, "y1": y0, "x2": x1, "y2": y1,
+                                   "foot": "visible", "cls": cls}
+    if short:
         return {"x": x0, "y": y0, "cls": cls}
     w, h = max(abs(x1 - x0), MIN_BOX), max(abs(y1 - y0), MIN_BOX)
     return {"x": (x0 + x1) // 2, "y": (y0 + y1) // 2, "w": w, "h": h, "cls": cls}
+
+
+def seg_dist2(m, x, y):
+    """Squared distance from (x, y) to a mark: its point, or the nearest point of a line mark."""
+    if "x1" not in m:
+        return (m["x"] - x) ** 2 + (m["y"] - y) ** 2
+    ax, ay, bx, by = m["x1"], m["y1"], m["x2"], m["y2"]
+    L2 = (bx - ax) ** 2 + (by - ay) ** 2 or 1
+    t = min(1.0, max(0.0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L2))
+    return (ax + t * (bx - ax) - x) ** 2 + (ay + t * (by - ay) - y) ** 2
+
+
+def cycle_occlusion(m):
+    if m["cls"] == "line":
+        m["foot"] = FOOT_STATES[(FOOT_STATES.index(m.get("foot", "visible")) + 1) % len(FOOT_STATES)]
+    elif m.get("occ"):
+        m.pop("occ")
+    else:
+        m["occ"] = "partial"
 
 
 def remove_nearest(marks, x, y, radius=REMOVE_RADIUS):
@@ -92,7 +122,7 @@ def remove_nearest(marks, x, y, radius=REMOVE_RADIUS):
               if "w" in m and abs(m["x"] - x) <= m["w"] / 2 and abs(m["y"] - y) <= m["h"] / 2]
     if inside:
         return marks.pop(inside[-1])
-    d = [(m["x"] - x) ** 2 + (m["y"] - y) ** 2 for m in marks]
+    d = [seg_dist2(m, x, y) for m in marks]
     i = int(np.argmin(d))
     if d[i] <= radius ** 2:
         return marks.pop(i)
@@ -123,22 +153,30 @@ def render(frame, marks, cls, heat, header, scale, hints=(), heat_img=None, skip
         dashed_circle(img, (h["x"], h["y"]), 34, (0, 255, 255))
     for m in marks:
         c = COLORS.get(m["cls"], (255, 255, 255))
-        if "w" in m:
+        occ = " part" if m.get("occ") else ""
+        if m["cls"] == "line":
+            cv2.line(img, (m["x1"], m["y1"]), (m["x2"], m["y2"]), c, 3)
+            cv2.circle(img, (m["x2"], m["y2"]), 10, c, -1)
+            cv2.putText(img, "L" + FOOT_TAGS[m.get("foot", "visible")], (m["x2"] + 14, m["y2"] + 8), 0, 0.9, c, 2)
+        elif "w" in m:
             x0, y0 = m["x"] - m["w"] // 2, m["y"] - m["h"] // 2
             cv2.rectangle(img, (x0, y0), (x0 + m["w"], y0 + m["h"]), c, 3)
-            cv2.putText(img, m["cls"][0].upper(), (x0 + m["w"] + 4, y0 + 22), 0, 0.9, c, 2)
+            cv2.putText(img, m["cls"][0].upper() + occ, (x0 + m["w"] + 4, y0 + 22), 0, 0.9, c, 2)
         else:
             cv2.circle(img, (m["x"], m["y"]), 26, c, 3)
             cv2.putText(img, m["cls"][0].upper(), (m["x"] + 28, m["y"] + 8), 0, 0.9, c, 2)
     if drag is not None:
-        cv2.rectangle(img, drag[:2], drag[2:], COLORS.get(cls, (255, 255, 255)), 2)
+        if cls == "line":
+            cv2.line(img, drag[:2], drag[2:], COLORS["line"], 2)
+        else:
+            cv2.rectangle(img, drag[:2], drag[2:], COLORS.get(cls, (255, 255, 255)), 2)
     cv2.rectangle(img, (0, 0), (img.shape[1], 34), (0, 0, 0), -1)
     cv2.putText(img, f"{header}   [mark: {cls}]{'  [heat]' if heat else ''}", (8, 24), 0, 0.7,
                 (255, 255, 255), 2)
     h = img.shape[0]
     cv2.rectangle(img, (0, h - 30), (img.shape[1], h), (0, 0, 0), -1)
-    cv2.putText(img, "<- / a: previous   -> / d / space: next   n: next match   1 treasure  2 beam  3 spark   "
-                "x skip   h heat   s hints   q quit", (8, h - 9), 0, 0.6, (200, 200, 200), 1)
+    cv2.putText(img, "<- / a: prev   -> / d / space: next   n: next match   1 treasure  2 beam  3 spark  "
+                "4 line (drag top -> foot)   o occlusion   x skip   h heat   s hints   q quit", (8, h - 9), 0, 0.6, (200, 200, 200), 1)
     if scale != 1.0:
         img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     return img
@@ -175,7 +213,8 @@ def label_match(match_dir, scale, state, start_frame=None):
             x0, y0 = cur["down"]
             cur["down"] = cur["drag"] = None
             mark = make_mark(x0, y0, fx, fy, state["cls"])
-            cur["marks"].append(mark)
+            if mark is not None:
+                cur["marks"].append(mark)
         elif event == cv2.EVENT_RBUTTONDOWN:
             # a mark first; otherwise dismiss a suggestion (kept as a hard negative)
             if remove_nearest(cur["marks"], fx, fy) is None and state["hints"]:
@@ -213,6 +252,8 @@ def label_match(match_dir, scale, state, start_frame=None):
                 labels["skipped"] = sorted(skipped)
             elif k in CLASSES:
                 state["cls"] = CLASSES[k]
+            elif k == ord("o") and cur["marks"]:
+                cycle_occlusion(cur["marks"][-1])
             elif k == ord("h"):
                 state["heat"] = not state["heat"]
             elif k == ord("s"):

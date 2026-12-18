@@ -250,3 +250,50 @@ türlere ayırırım. Her tür için farklı dönme açılarından örnekler `En
 - **Next:** move `Touch` into `src/controller.py`, add a treasure-mode state flow (HOME → Community → Leaderboard →
   Favorites → base list, skipping death bases) and the follower as its IN_GAME handler; read Hidden Treasures from
   the result screen into `logs/treasures.csv`. Selective pick-up (detours to off-path drops) comes after that.
+
+### 5.6 Treasure detection plan (2026-12-18, agreed with the user)
+Principle: **the labels are the asset, crops are not.** Marks are stored in full-frame coordinates
+(`labels.json`); every crop set or training set is regenerated from them, so a model change never means
+relabeling. Get the label format right first.
+
+**Every mark has one purpose** (keys in `tools/treasure_label.py`):
+| Mark | How | Records | Purpose |
+|---|---|---|---|
+| treasure `1` | box | position, size, `occ: partial` (`o`) | the item itself and its exact position |
+| spark `3` | box | position, size | where a treasure is about to appear (1-2 frames) |
+| beam line `4` | drag top -> foot | both ends (angle, length), foot state (`o`): visible / unit / hud / offscreen | recognise the light and find the treasure from it |
+| beam `2` | point/box | foot only (old marks; kept, may be redrawn as lines) | - |
+
+- **Beams are not at a fixed angle:** they stand vertical in the 3D world, so on screen their slant, length,
+  brightness and colour change with position and distance, and they flicker. The line gives both the look (crops
+  along it -> `beam_body`) and the geometry (`lines.csv`); no separate colour mark is needed.
+- **Occlusion is data, not noise:** treasures and beam feet hide under units, buildings and the HUD buttons. A
+  line is drawn to the foot anyway with its foot state, so the model learns to place hidden feet. Box marks
+  centred under the HUD stay out of crop sets (the crop would be mostly HUD).
+
+**Model.** The product is a **full-frame detector**, not a crop classifier: treasure boxes, spark boxes, and beams
+as box + two keypoints (top, foot), YOLO-pose style, so it learns the 3D slant and the foot position from the
+visible part of a beam. A small crop classifier is only a quick check that the labels are learnable.
+
+**Robustness to 3D, colour and brightness:** many different bases and grounds (snow, desert, night), near and
+far treasures, user-driven matches (treasures off the bot's path); training augmentation (brightness, hue, blur,
+scale); temporal fusion in the bot (a beam seen in 2 of the last 3 frames is real), because beams flicker.
+
+**Minimap:** not part of training. Read by rules, gives direction and priority only; the image decides the final
+position (minimap is wrong near corners and the castle, 5.2).
+
+**Evaluation:** a few bases are held out from the start and never trained on. Treasure: share of visible
+treasures found and false alarms per frame. Beam: pixel error of the predicted foot.
+
+**Order:**
+1. Labeler: line mark (`4`) and occlusion (`o`); grid/review/dataset tools know lines. Done 2026-12-18.
+2. Label with the new format. Target: 15+ different bases, ~300 treasures, ~150 beam lines.
+3. Quick check: crop classifier on CPU (minutes).
+4. Full-frame detector training (Colab GPU).
+5. Bot: temporal fusion, minimap, PathFollower detour.
+
+**Why not learn from video alone (no labels):** self-supervised learning from raw video would need far more
+footage and compute and still would not know which blobs are "treasure". Weak signals we already have are used
+instead: the result screen's Hidden Treasures list, and a beam vanishing when the king picks its treasure up.
+After the first model, it pre-labels new frames and the user only corrects them (active learning), so labeling
+gets faster as the model improves.

@@ -24,7 +24,7 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRAMES_DIR = os.path.join(ROOT, "logs", "treasure_frames")
-COLORS = {"treasure": (0, 255, 0), "beam": (0, 200, 255), "spark": (255, 0, 255)}
+COLORS = {"treasure": (0, 255, 0), "beam": (0, 200, 255), "spark": (255, 0, 255), "line": (255, 255, 0)}
 ARROWS = {2424832: ord("a"), 65361: ord("a"), 2555904: ord("d"), 65363: ord("d")}
 COLS = ROWS = 4
 BAR = 26
@@ -55,7 +55,10 @@ def tile(item, tw, th):
         img = np.zeros((900, 1600, 3), np.uint8)
     for m in marks:
         c = COLORS.get(m["cls"], (255, 255, 255))
-        if "w" in m:
+        if m["cls"] == "line":
+            cv2.line(img, (m["x1"], m["y1"]), (m["x2"], m["y2"]), c, 6)
+            cv2.circle(img, (m["x2"], m["y2"]), 18, c, -1)
+        elif "w" in m:
             cv2.rectangle(img, (m["x"] - m["w"] // 2, m["y"] - m["h"] // 2),
                           (m["x"] + m["w"] // 2, m["y"] + m["h"] // 2), c, 6)
         else:
@@ -67,7 +70,8 @@ def tile(item, tw, th):
     n_t = sum(m["cls"] == "treasure" for m in marks)
     n_b = sum(m["cls"] == "beam" for m in marks)
     n_s = sum(m["cls"] == "spark" for m in marks)
-    tag = "SKIPPED" if skipped else (f"T{n_t} B{n_b} S{n_s}" if marks else "no marks")
+    n_l = sum(m["cls"] == "line" for m in marks)
+    tag = "SKIPPED" if skipped else (f"T{n_t} B{n_b} S{n_s} L{n_l}" if marks else "no marks")
     cv2.putText(bar, f"{os.path.basename(match_dir)[-13:]} {fname[:6]}  {tag}", (4, 18), 0, 0.5,
                 (0, 0, 255) if skipped else (255, 255, 255), 1)
     return np.vstack([img, bar])

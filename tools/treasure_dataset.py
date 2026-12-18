@@ -2,10 +2,13 @@
 Build a crop dataset from the treasure labels (tools/treasure_label.py).
 
 For every reviewed frame:
-  - each mark -> a crop in dataset/treasure/<class>/ (plus small shifted copies); a box mark is
+  - each beam line (key 4) -> crops of the beam's body at points along its visible part, in
+    dataset/treasure/beam_body/; the line itself (top, foot, foot state) goes to lines.csv for the
+    beam-geometry work
+  - each other mark -> a crop in dataset/treasure/<class>/ (plus small shifted copies); a box mark is
     cropped as a square 30 % larger than its longer side, a point mark at --size; all crops are
     scaled to --size x --size
-dataset/treasure/index.csv: file, class, match, frame, x, y, side (crop side in frame px).
+dataset/treasure/index.csv: file, class, match, frame, x, y, side (crop side in frame px), occ (partly hidden).
   - hard negatives: beam suggestions the labeler dismissed, and the brightest glow spots of the
     world area that are not near a mark
   - random negatives from the world area, away from every mark
@@ -41,9 +44,22 @@ def mark_side(m, size):
     return max(int(max(m["w"], m["h"]) * MARGIN), 32) if "w" in m else size
 
 
+LINE_POINTS = (0.2, 0.4, 0.6, 0.8)    # where along a beam line its body is cropped (0 = top, 1 = foot)
+
+
+def dist2(m, x, y):
+    """Squared distance to a mark's point, or to the nearest point of a line mark."""
+    if "x1" not in m:
+        return (m["x"] - x) ** 2 + (m["y"] - y) ** 2
+    ax, ay, bx, by = m["x1"], m["y1"], m["x2"], m["y2"]
+    L2 = (bx - ax) ** 2 + (by - ay) ** 2 or 1
+    t = min(1.0, max(0.0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L2))
+    return (ax + t * (bx - ax) - x) ** 2 + (ay + t * (by - ay) - y) ** 2
+
+
 def far_from(x, y, marks, dist):
-    return all((m["x"] - x) ** 2 + (m["y"] - y) ** 2 > (dist + max(m.get("w", 0), m.get("h", 0)) / 2) ** 2
-               for m in marks)
+    """True if (x, y) is far from every mark, including the whole length of beam lines."""
+    return all(dist2(m, x, y) > (dist + max(m.get("w", 0), m.get("h", 0)) / 2) ** 2 for m in marks)
 
 
 def scaled_crop(frame, x, y, side, size):
@@ -93,15 +109,16 @@ def main():
         shutil.rmtree(OUT_DIR)
     os.makedirs(OUT_DIR)
     rows = []
+    lines = []
     counts = {}
     n_frames = 0
 
-    def put(frame, cls, match, fname, x, y, side, tag):
+    def put(frame, cls, match, fname, x, y, side, tag, occ=""):
         d = os.path.join(OUT_DIR, cls)
         os.makedirs(d, exist_ok=True)
         name = f"{match}_{os.path.splitext(fname)[0]}_{tag}.png"
         cv2.imwrite(os.path.join(d, name), scaled_crop(frame, x, y, side, args.size))
-        rows.append([f"{cls}/{name}", cls, match, fname, x, y, side])
+        rows.append([f"{cls}/{name}", cls, match, fname, x, y, side, occ])
         counts[cls] = counts.get(cls, 0) + 1
 
     def neg_side():
@@ -125,13 +142,22 @@ def main():
             n_frames += 1
             world = world_mask(*frame.shape[:2])
             for j, m in enumerate(marks):
+                if m["cls"] == "line":
+                    lines.append([match, fname, m["x1"], m["y1"], m["x2"], m["y2"], m.get("foot", "visible")])
+                    for t in LINE_POINTS:
+                        x = int(m["x1"] + t * (m["x2"] - m["x1"]))
+                        y = int(m["y1"] + t * (m["y2"] - m["y1"]))
+                        if 0 <= x < world.shape[1] and 0 <= y < world.shape[0] and world[y, x]:
+                            put(frame, "beam_body", match, fname, x, y, args.size, f"m{j}t{int(t * 10)}")
+                    continue
                 if not world[min(max(m["y"], 0), world.shape[0] - 1), min(max(m["x"], 0), world.shape[1] - 1)]:
                     counts["(under HUD, left out)"] = counts.get("(under HUD, left out)", 0) + 1
                     continue                   # crop would be mostly HUD; the bot ignores the HUD anyway
                 side = mark_side(m, args.size)
                 step = max(side // 12, 2)
                 for s, (dx, dy) in enumerate(SHIFTS):
-                    put(frame, m["cls"], match, fname, m["x"] + dx * step, m["y"] + dy * step, side, f"m{j}s{s}")
+                    put(frame, m["cls"], match, fname, m["x"] + dx * step, m["y"] + dy * step, side, f"m{j}s{s}",
+                        m.get("occ", ""))
             for j, r in enumerate(rejected.get(fname, [])):    # suggestions the labeler dismissed
                 put(frame, "neg_hard", match, fname, r["x"], r["y"], args.size, f"x{j}")
             for j, (x, y) in enumerate(hard_points(frame, marks, args.hard, args.size)):
@@ -141,9 +167,14 @@ def main():
 
     with open(os.path.join(OUT_DIR, "index.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["file", "class", "match", "frame", "x", "y", "side"])
+        w.writerow(["file", "class", "match", "frame", "x", "y", "side", "occ"])
         w.writerows(rows)
-    print(f"{n_frames} reviewed frames -> {len(rows)} crops in {os.path.relpath(OUT_DIR, ROOT)}")
+    with open(os.path.join(OUT_DIR, "lines.csv"), "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["match", "frame", "x1", "y1", "x2", "y2", "foot"])
+        w.writerows(lines)
+    print(f"{n_frames} reviewed frames -> {len(rows)} crops, {len(lines)} beam lines in "
+          f"{os.path.relpath(OUT_DIR, ROOT)}")
     for cls, n in sorted(counts.items()):
         print(f"  {cls:10s} {n}")
     if n_frames == 0:
