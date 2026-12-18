@@ -176,7 +176,7 @@ Ana döngü (`RR2Bot.loop`), her turda:
   Stop = `taskkill /T /F` on the supervisor. LDPlayer's folder is put first on the child's PATH so `adb` works
   without a PATH setup. Stats come from `logs/matches.csv` rows written since Start.
   The activity box shows only lines matched by `gui.ACTIVITY`, reworded for players: a new bot message the player
-  should see needs an entry there. Raw output is in `logs/bot_*.log`.
+  should see needs an entry there (every step, but no match scores, coordinates or taps inside a match; user's rule). Raw output is in `logs/bot_*.log`.
 - The exe is a console program whose window `gui.hide_own_console()` hides: as a windowed program every `adb`
   call of the bot would flash a console window. Same reason `start.bat` runs `pythonw` for the panel but the
   panel runs `python.exe` for the supervisor.

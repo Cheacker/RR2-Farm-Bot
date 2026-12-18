@@ -43,29 +43,71 @@ GOLD, PEARLS = "Prioritize gold", "Prioritize pearls"
 DEFAULTS = {"mode": FARM, "trophy_filter": 600, "drop_to": 1000, "storage": STORAGE_MAX, "gold": 1_000_000,
             "ldplayer_dir": "", "ld_index": 0, "port": 5555}
 
-# Bot output -> what the player reads. Everything else stays in the log files.
+SKIPPING, ONLINE = "skipping.", "is online right now, going back."
+# Bot output -> what the player reads: every step in plain words, no match scores or coordinates, and nothing about
+# the taps and searches inside a match. The first pattern that fits wins; lines not listed stay in the log files.
 ACTIVITY = [(re.compile(pattern), text) for pattern, text in (
+    # starting up
     (r"\[EMULATOR\] Restarting LDPlayer", "Starting LDPlayer..."),
-    (r"^Bot started!", "Opening Royal Revolt 2..."),
-    (r"\[TROPHY_MENU\] Search button found", "Looking for an opponent..."),
-    (r"\[GAME_LOAD\] Active player", "That player is online, trying another one."),
+    (r"^Connecting to emulator", "Connecting to LDPlayer..."),
+    (r"^Connected to device", "Connected to LDPlayer."),
+    (r"\[ADB\] Resolution mismatch", "Setting the screen to 1600x900."),
+    (r"\[ADB\] (Launching game|Could not resolve launcher)", "Opening Royal Revolt 2..."),
+    (r"\[INTERRUPT\] Game is downloading", "The game is downloading files..."),
+    (r"^(Failed to capture screen|No ADB devices)", "No picture from LDPlayer, trying again..."),
+    # castle
+    (r"\[HOME\] Searching for forge", "Checking the castle screen..."),
+    (r"\[HOME\] .*(Pressing btn_close|Connected another device)", "Closing a pop-up."),
+    (r"\[HOME\] .*(btn_collect|btn_big_collect)", "Collecting a reward."),
+    (r"\[HOME\] Match #.* collecting", "Collecting resources from the castle."),
+    (r"\[HOME\] Forge icon found", "Opening the opponent search."),
+    (r"\[EVENT\] king_claim", "Collected a king reward."),
+    (r"\[EVENT\] shop_closed", "The shop was open: closed it."),
+    (r"\[EVENT\] storage_full", "Your gold storage is full: melting items for pearls from now on."),
+    # finding an opponent
+    (r"own trophies=(\d+)", r"You have \1 trophies."),
+    (r"\[TROPHY_MENU\] Adjusting", "Setting the trophy range..."),
+    (r"\[TROPHY_MENU\] Search button found", "Searching for opponents..."),
+    (r"^List scrolled", "Scrolling down the list."),
+    (r"^Player detected: \[(.*)\], active: True", r"\1 was online recently, skipping."),
+    (r"^Player detected: \[(.*)\], .*unattackable: True", r"\1 can't be attacked, skipping."),
+    (r"^Player detected: \[(.*)\]", r"Opponent found: \1"),
+    (r"\[FILTERED_RANKS\] Could not read player name", "Couldn't read a player's name, skipping."),
+    (r"\[SCROLL\] List appears exhausted", "End of the list, searching again."),
+    (r"\[ATTACK_PREP\] Waiting", "Opening the attack screen..."),
+    (r"\[ATTACK_PREP\] Attack button found", "Attacking."),
+    (r"\[ATTACK_PREP\] Attack button is gray", "This player can't be attacked, going back."),
+    (r"\[ATTACK_PREP\] .*(marked active|backing out)", "The attack didn't open, going back."),
+    (r"\[GAME_LOAD\] Waiting", "Loading the match..."),
+    (r"\[GAME_LOAD\] Active player! '(.*)' marked", r"\1 is online right now, going back."),
+    (r"\[GAME_LOAD\] Active player", "That player is online right now, going back."),
+    # match and rewards
     (r"\[GAME_LOAD\] Archer button visible", "Match started."),
     (r"\[IN_GAME\] Drop-trophies", "Giving up the match."),
-    (r"\[IN_GAME\] Match ended", "Match finished, opening the chests."),
-    (r"\[COF\] Melt ", "Melted an item for pearls."),
-    (r"\[COF\] Sell", "Sold an item for gold."),
-    (r"\[EVENT\] storage_full", "Your gold storage is full: melting items for pearls from now on."),
-    (r"\[EVENT\] break_time", "The game asks for a break: waiting, then continuing."),
-    (r"\[EVENT\] food_collected", "Out of food: collected it from the farms."),
-    (r"\[EVENT\] food_shop:", "Out of food: bought some with tokens."),
-    (r"\[EVENT\] food_empty", "Out of food: waiting for the farms to refill."),
-    (r"\[EVENT\] forced_update", "The game needs an update: installing it."),
-    (r"\[INTERRUPT\] Game is downloading", "The game is downloading files..."),
+    (r"\[IN_GAME\] Match ended", "Match finished."),
     (r"\[EVENT\] hero_died", "The hero died, retreating."),
+    (r"\[COF\] Opening chest \((\d)/(\d)\)", r"Opening chest \1 of \2."),
+    (r"\[COF\] Melt \(gold=([\d,]+)\)", r"Melted an item for pearls (you have \1 gold)."),
+    (r"\[COF\] Melt ", "Melted an item for pearls."),
+    (r"\[COF\] Sell \(Melt not available\)", "Sold an item for gold (melting isn't available right now)."),
+    (r"\[COF\] Sell", "Sold an item for gold."),
+    (r"\[COF\] Match #(\d+) ", r"Match \1 done, back to the castle."),
+    (r"\[EVENT\] drop_target_reached: (\d+)", r"Done: you are at \1 trophies."),
+    # waiting and recovering
+    (r"\[EVENT\] break_time", "The game asks for a break: waiting, then continuing."),
+    (r"\[BREAK\] Over", "The break is over."),
+    (r"\[EVENT\] food_collected", "Out of food: collected it from the farms."),
+    (r"\[EVENT\] food_shop:", "Out of food: buying some with tokens."),
+    (r"\[EVENT\] food_shop_failed", "Couldn't buy food in the shop."),
+    (r"\[EVENT\] food_empty", "Out of food: waiting for the farms to refill."),
+    (r"\[EVENT\] (forced_update|play_store_in_front)", "The game needs an update: installing it."),
+    (r"\[EVENT\] update_installed", "The game is updated."),
+    (r"\[EVENT\] update_failed", "The game could not be updated."),
+    (r"\[RESYNC\] \d+ consecutive misses", "Not sure which screen is open, checking..."),
     (r"\[EVENT\] game_restart", "Something got stuck: restarting the game."),
+    (r"\[EVENT\] no_screen", "No picture from LDPlayer, reconnecting..."),
     (r"\[EVENT\] ldplayer_restart", "LDPlayer stopped responding: restarting it."),
     (r"\[EVENT\] startup_failed", "Could not connect to LDPlayer."),
-    (r"\[EVENT\] drop_target_reached: (\d+)", r"Done: you are at \1 trophies."),
     (r"\[SUPERVISOR\].* restarting in (\d+)s", r"The bot stopped, starting it again in \1 s."),
     (r"\[SUPERVISOR\].* another supervisor", "Another bot is already running on this PC."),
     (r"\[ERROR\] (.*)", r"\1"),
@@ -150,6 +192,35 @@ def run_stats(since, storage):
     return stats
 
 
+class Activity:
+    """Turns bot output into the lines of the activity list, without repeats."""
+
+    def __init__(self):
+        self.last = None
+        self.skipped = set()        # players already reported while looking for this opponent
+
+    def read(self, line):
+        for pattern, text in ACTIVITY:
+            m = pattern.search(line)
+            if m:
+                break
+        else:
+            return None
+        text = m.expand(text)
+        if text == "Match started.":
+            self.skipped.clear()
+        if text.endswith((SKIPPING, ONLINE)):
+            # the list is read again after every try: the same players would come up each time
+            player = m.group(1) if m.groups() else text
+            if player in self.skipped:
+                return None
+            self.skipped.add(player)
+        if text == self.last:
+            return None
+        self.last = text
+        return text
+
+
 class App(ctk.CTk):
     def __init__(self):
         super().__init__()
@@ -160,7 +231,7 @@ class App(ctk.CTk):
         self.proc = None
         self.started_at = None
         self.lines = queue.Queue()
-        self.last_text = None
+        self.activity = Activity()
         self.status = "Stopped"
 
         self.title(APP_NAME)
@@ -487,23 +558,14 @@ class App(ctk.CTk):
                 own = OWN_TROPHIES.search(line)
                 if own and "Trophies now" in self.tiles:
                     self.tiles["Trophies now"].configure(text=f"{int(own.group(1)):,}")
-                text = self._friendly(line)
-                if text and text != self.last_text:
-                    self.last_text = text
+                text = self.activity.read(line)
+                if text:
                     batch.append(f"{time.strftime('%H:%M:%S')}  {text}")
         except queue.Empty:
             pass
         if batch:
             self._log_lines(batch)
         self.after(200, self._pump)
-
-    @staticmethod
-    def _friendly(line):
-        for pattern, text in ACTIVITY:
-            m = pattern.search(line)
-            if m:
-                return m.expand(text)
-        return None
 
     def _tick(self):
         if self.started_at and self.proc is not None:
