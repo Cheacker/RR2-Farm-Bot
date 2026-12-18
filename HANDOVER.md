@@ -174,16 +174,24 @@ Ana döngü (`RR2Bot.loop`), her turda:
   `settings.json` all live there); `find_tesseract()` prefers the bundled `tesseract/` folder.
 - The panel starts the supervisor with `CREATE_NO_WINDOW` and reads its stdout (the bot inherits the pipe);
   Stop = `taskkill /T /F` on the supervisor. LDPlayer's folder is put first on the child's PATH so `adb` works
-  without a PATH setup. Stats come from `logs/matches.csv` rows written since Start (gold/pearls = median of the
-  last 3 rows; the OCR glitches now and then).
+  without a PATH setup. Stats come from `logs/matches.csv` rows written since Start (`stats.py` drops OCR glitches).
+  The activity box shows only lines matched by `gui.ACTIVITY`, reworded for players: a new bot message the player
+  should see needs an entry there. Raw output is in `logs/bot_*.log`.
 - The exe is a console program whose window `gui.hide_own_console()` hides: as a windowed program every `adb`
   call of the bot would flash a console window. Same reason `start.bat` runs `pythonw` for the panel but the
   panel runs `python.exe` for the supervisor.
 - Build: `build.ps1` (PyInstaller onedir + En_Templates + Tesseract exe/dlls/eng.traineddata/license → zip).
   Release: push a tag `vX.Y.Z` → `.github/workflows/release.yml` builds on windows-latest (Tesseract from choco)
-  and publishes the zip with that version's `CHANGELOG.md` section.
+  and publishes `RR2Bot-windows.zip` with a fixed two-line text.
 - Pitfall: never test the packaged exe with `--supervisor`/`--bot` (other than `--help`) while a bot runs from
   the checkout: it really starts a bot, which restarts LDPlayer.
 - Requirements stated in the README come from the code: `btn_archer` (boosted Archer card, pink glow) is the
   match-start anchor, so a boosted Archer in troop slot 1 is required; ATTACK_PREP taps gear set 3 (farm) or 2
   (treasure).
+- Treasure mode is command line only (`--mode treasure`); the panel offers Farming and Drop trophies (2026-12-19).
+- **Full storage** (`stats.StorageWatch`, user's rule): no 1M growth over 15 matches = storage full, melt although
+  gold is under `--gold`; ends when gold moves 1M from that level. Replay on 2026-11/12 `matches.csv`: every real
+  full storage (28M) caught; 2 early alarms in 7 runs at 4-5M, both ended by themselves.
+- **MELT can be inactive** for about 2 h after melting an expensive item (user): the bot then sells, by design.
+- **Drop trophies:** `--drop-to N` ends the run at N trophies: bot exits with `paths.EXIT_DONE`, the supervisor stops
+  too. A fall of over 300 trophies between two readings counts as a misread unless the next reading repeats it.
