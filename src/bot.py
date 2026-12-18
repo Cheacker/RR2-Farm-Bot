@@ -285,7 +285,9 @@ class RR2Bot:
         print(f"[EMULATOR] Restarting LDPlayer instance --index {self._ld_index}...")
         subprocess.run([self._ldconsole, "quit", "--index", str(self._ld_index)], capture_output=True)
         time.sleep(3)
-        subprocess.Popen([self._ldconsole, "launch", "--index", str(self._ld_index)])
+        # LDPlayer keeps its start folder locked: start it from its own, not from the bot's
+        subprocess.Popen([self._ldconsole, "launch", "--index", str(self._ld_index)],
+                         cwd=os.path.dirname(self._ldconsole) or None)
         time.sleep(15)
 
     # ── Main loop ─────────────────────────────────────────────────────────────
