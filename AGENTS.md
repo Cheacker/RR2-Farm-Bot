@@ -15,6 +15,7 @@ uv run python src/bot.py --mode treasure                         # treasure mode
 uv run python tools/report.py --hours 24                         # run summary (logs/)
 uv run python tools/check_regions.py fail_debug dev_tools/atlas_2026-11-21   # region check (no emulator)
 uv run python tools/treasure_label.py                            # mark treasures on logs/treasure_frames
+uv run python tools/treasure_grid.py                             # review labeled frames 16 per page
 uv run python tools/treasure_dataset.py                          # crops from the marks -> dataset/treasure/
 ```
 
@@ -40,7 +41,7 @@ src/vision.py           DEFAULT_REGIONS, find_template(region=None|FULL|box), OC
 src/player_db.py        player_data.json (active 15 min / permanently unattackable)
 src/instance_lock.py    one supervisor / one bot at a time (logs/*.lock, OS lock freed on exit)
 supervisor.py           starts the bot, watches heartbeat, restarts on crash/hang
-tools/                  report.py, check_regions.py, treasure_label.py, treasure_dataset.py
+tools/                  report.py, check_regions.py, treasure_label.py, treasure_grid.py, treasure_dataset.py
 En_Templates/           templates (.png)
 logs/                   bot_*.log, matches.csv, events.csv, treasures.csv, treasure_frames/, heartbeat.txt (gitignored)
 dataset/                generated crops (gitignored)
