@@ -25,7 +25,7 @@ uv run python tools/treasure_dataset.py                          # crops from th
 ```
 
 Options: `--port 5555`, `--ld-index 0`, `--ldconsole`, `--trophy-filter 600` (400-4000),
-`--gold 1000000` (melt/sell threshold, 100k-27M), `--drop-trophies drop_yes|drop_no`, `--drop-to 1000`, `--capture-inactives`,
+`--gold 1000000` (melt/sell threshold, 100k-27M), `--storage 28000000`, `--drop-trophies drop_yes|drop_no`, `--drop-to 1000`, `--capture-inactives`,
 `--mode treasure`, `--treasure-max-trophies 2000`.
 
 ## Environment
