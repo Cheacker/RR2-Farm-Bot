@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.3.1
+
+- The activity list shows every step the bot takes, in plain words.
+
 ## 0.3.0
 
 - Modes: Farming, or Drop trophies down to a number you pick (the bot stops there).
