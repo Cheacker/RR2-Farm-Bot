@@ -16,7 +16,7 @@ import customtkinter as ctk
 import instance_lock
 from bot import find_ldconsole
 from paths import LOCK_DIR, LOG_DIR, ROOT, find_tesseract, python_command
-from stats import STORAGE_MARGIN, gold_per_hour, per_hour, without_glitches
+from stats import STORAGE_MARGIN, earned, gold_earned
 
 APP_NAME = "RR2 Farm Bot"
 SETTINGS_PATH = os.path.join(ROOT, "settings.json")
@@ -125,7 +125,7 @@ def bot_running_elsewhere():
 
 
 def run_stats(since, storage):
-    """Matches, gold, pearls and their hourly averages from logs/matches.csv rows written after `since`."""
+    """Matches, earned gold and pearls and their hourly averages from logs/matches.csv rows written after `since`."""
     matches, series = 0, {"gold": [], "pearls": []}
     try:
         with open(MATCHES_CSV, encoding="utf-8", newline="") as f:
@@ -143,11 +143,10 @@ def run_stats(since, storage):
     except OSError:
         pass
     stats = {"Matches": str(matches)}
-    for name, samples in series.items():
-        good = without_glitches([v for _, v in samples])
-        stats[name.capitalize()] = short_number(samples[good[-1]][1] if good else None)
-        rate = gold_per_hour(samples, storage) if name == "gold" else per_hour(samples)
-        stats[f"{name.capitalize()} / hour"] = short_number(rate)
+    for name, (total, rate) in (("Gold", gold_earned(series["gold"], storage)),
+                                ("Pearls", earned(series["pearls"]))):
+        stats[f"{name} earned"] = short_number(total)
+        stats[f"{name} / hour"] = short_number(rate)
     return stats
 
 
@@ -294,7 +293,7 @@ class App(ctk.CTk):
         self.trophies.set(f"{self.settings[TROPHY_KEY[mode]]:,} trophies")
         if mode == FARM:
             self.farm_only.pack(fill="x", after=self.trophies)
-            self._show_tiles(("Running for", "Gold", "Pearls", "Matches", "Gold / hour", "Pearls / hour"), 3)
+            self._show_tiles(("Running for", "Gold earned", "Pearls earned", "Matches", "Gold / hour", "Pearls / hour"), 3)
         else:
             self.farm_only.pack_forget()
             self._show_tiles(("Running for", "Trophies now", "Matches", "Drop to"), 2)
