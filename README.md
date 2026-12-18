@@ -7,18 +7,18 @@ the screen like a player would. Built with Python, OpenCV and Tesseract.
 
 ![The control panel](docs/app.png)
 
-# What you need
+## What you need
 
-## 1. Windows 10 or 11
+### 1. Windows 10 or 11
 
-## 2. [LDPlayer 9](https://www.ldplayer.net/)
-### • Resolution: 1600x900
-### • Android language: English
+### 2. [LDPlayer 9](https://www.ldplayer.net/)
+#### • Resolution: 1600x900
+#### • Android language: English
 
-## 3. Royal Revolt 2 inside LDPlayer
-### • You are logged in to your account
-### • A boosted Archer is in troop slot 1
-### • Your attack gear is in gear set 3
+### 3. Royal Revolt 2 inside LDPlayer
+#### • You are logged in to your account
+#### • A boosted Archer is in troop slot 1
+#### • Your attack gear is in gear set 3
 
 # How to run
 
