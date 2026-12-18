@@ -19,6 +19,7 @@ Keys:   d / right arrow / space = next frame    a / left arrow = previous frame 
         s = beam suggestions on/off (yellow dashed circles)   g = take every suggestion as a "beam" mark
         x = skip this frame on/off (treasure hidden, e.g. behind a tower: the frame stays out of the dataset)
 Keys work with Caps Lock on too.
+Matches without result.json (still being recorded, or cut off) are left out unless named with --match.
 The title bar shows what the result screen said the match gave (result.json).
 A beam stays until its treasure is picked up, so the same treasure shows up in many frames: mark it in each.
 """
@@ -263,6 +264,8 @@ def main():
         matches = sorted(d for d in glob.glob(os.path.join(FRAMES_DIR, "*")) if os.path.isdir(d))
         if not args.all:
             matches = [d for d in matches if not load_labels(d).get("done")]
+        # no result.json yet = the bot may still be recording it (--match opens it anyway)
+        matches = [d for d in matches if os.path.exists(os.path.join(d, "result.json"))]
     if not matches:
         print("Nothing to label (use --all to revisit finished matches).")
         return
