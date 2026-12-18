@@ -190,9 +190,12 @@ Ana döngü (`RR2Bot.loop`), her turda:
   (treasure).
 - Treasure mode is command line only (`--mode treasure`); the panel offers Farming and Drop trophies (2026-12-19).
 - **Gold storage** (user's rule, 2026-12-19): the player enters the storage size in the panel (2M-28M); "Melt above"
-  can be at most 1M below it, and "Prioritize gold" means exactly that. The bot only gets `--gold`. Guessing a full
+  can be at most 1M below it, and "Prioritize gold" means exactly that. A full storage reads exactly its size (28,000,000 in 109 rows), so
+  `gold == --storage` once means full: the bot melts for the rest of the run, whatever gold does later. Guessing a full
   storage from gold that stops growing was tried and dropped (early alarms at 4-5M).
-- **Gold / hour** leaves out the time the storage is full (from 98% of its size until gold is 1M below it).
+- **Gold / hour** stops at the first full reading and stays there.
+- **Output of the packaged exe:** it ignores `PYTHONUNBUFFERED`, so `app.py` turns on line buffering; without it the
+  panel showed minutes of activity at once.
 - **MELT can be inactive** for about 2 h after melting an expensive item (user): the bot then sells, by design.
 - **Drop trophies:** `--drop-to N` ends the run at N trophies: bot exits with `paths.EXIT_DONE`, the supervisor stops
   too. A fall of over 300 trophies between two readings counts as a misread unless the next reading repeats it.

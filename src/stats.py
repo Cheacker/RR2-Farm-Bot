@@ -14,29 +14,15 @@ def without_glitches(values):
     return keep
 
 
-def _rate(runs):
-    runs = [r for r in runs if len(r) > 1]
-    seconds = sum(r[-1][0] - r[0][0] for r in runs)
-    if seconds < 60:
-        return None
-    return sum(r[-1][1] - r[0][1] for r in runs) / seconds * 3600
-
-
 def per_hour(samples):
     """Average gain per hour from [(unix time, value), ...], or None with too little data."""
-    return _rate([[samples[i] for i in without_glitches([v for _, v in samples])]])
+    good = [samples[i] for i in without_glitches([v for _, v in samples])]
+    if len(good) < 2 or good[-1][0] - good[0][0] < 60:
+        return None
+    return (good[-1][1] - good[0][1]) / (good[-1][0] - good[0][0]) * 3600
 
 
 def gold_per_hour(samples, storage):
-    """Like per_hour, but only over the time gold could grow: the average stays put from the moment the
-    storage is full until gold is spent."""
-    runs, full = [[]], False
-    for i in without_glitches([v for _, v in samples]):
-        t, gold = samples[i]
-        if full and gold < storage - STORAGE_MARGIN:
-            full = False
-            runs.append([])
-        if not full:
-            runs[-1].append((t, gold))
-            full = gold >= storage * 0.98
-    return _rate(runs)
+    """Like per_hour, but the average stays put from the moment the storage was full once."""
+    full = next((i for i, (_, gold) in enumerate(samples) if gold == storage), len(samples))
+    return per_hour(samples[:full + 1])

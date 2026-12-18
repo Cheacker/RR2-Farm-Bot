@@ -147,7 +147,7 @@ class State:
 class RR2Bot:
     def __init__(self, port=21503, template_dir=None, trophy_filter=600, melt_threshold=1_000_000,
                  drop_trophies=False, ld_index=0, ldconsole=None, capture_inactives=False,
-                 mode="farm", treasure_max_trophies=2000, drop_to=None):
+                 mode="farm", treasure_max_trophies=2000, drop_to=None, storage=None):
         # Skip ADBController's own connect-on-init: connecting before the startup
         # restart even runs is wasted work whose result gets thrown away the
         # instant the restart happens -- only try after the restart completes.
@@ -201,6 +201,8 @@ class RR2Bot:
         self._melt_threshold    = melt_threshold
         self._drop_trophies     = drop_trophies
         self._drop_to           = drop_to
+        self._storage           = storage
+        self._storage_full      = False  # gold reached the storage size once: melt for the rest of the run
         self._own_trophies      = None
         self.target_reached     = False
         self._in_game_timeout   = 3 if drop_trophies else 180
@@ -658,6 +660,9 @@ class RR2Bot:
                     self._gold_start  = gold
                     self._pearl_start = pearl
                 self._gold_last  = gold
+                if gold == self._storage and not self._storage_full:
+                    self._storage_full = True
+                    self._event("storage_full", f"{gold:,}, melting from now on")
                 self._pearl_last = pearl
             if self._match_count % 3 == 0:
                 print(f"[HOME] Match #{self._match_count} — collecting all resources...")
@@ -1620,9 +1625,9 @@ class RR2Bot:
         time.sleep(1)
 
     def _melt_or_sell(self, melt, sell):
-        """Melt (pearls) above the gold limit, else sell (gold)."""
+        """Melt (pearls) above the gold limit or once the storage was full, else sell (gold)."""
         gold = self._gold_last
-        want_melt = gold is None or gold > self._melt_threshold
+        want_melt = self._storage_full or gold is None or gold > self._melt_threshold
         if want_melt and melt:
             print(f"[COF] Melt (gold={f'{gold:,}' if gold is not None else '?'}): {melt}")
             self.adb.tap(melt[0], melt[1])
@@ -1796,6 +1801,8 @@ def main(argv=None):
                         help="Melt threshold — melt if gold above this, sell otherwise (100000-27000000, default: 1000000)")
     parser.add_argument("--drop-trophies", choices=["drop_yes", "drop_no"], default="drop_no",
                         help="Drop trophies mode: drop_yes ends match after 3s, drop_no after 180s (default: drop_no)")
+    parser.add_argument("--storage", type=int, default=None,
+                        help="your gold storage size: once gold reaches it, melt for the rest of the run")
     parser.add_argument("--drop-to", type=int, default=None,
                         help="with --drop-trophies drop_yes: stop when your trophies are at or below this")
     parser.add_argument("--mode", choices=["farm", "treasure"], default="farm",
@@ -1842,7 +1849,8 @@ def main(argv=None):
                  melt_threshold=melt_threshold, drop_trophies=drop_trophies,
                  ld_index=args.ld_index, ldconsole=ldconsole,
                  capture_inactives=args.capture_inactives,
-                 mode=args.mode, treasure_max_trophies=args.treasure_max_trophies, drop_to=args.drop_to)
+                 mode=args.mode, treasure_max_trophies=args.treasure_max_trophies, drop_to=args.drop_to,
+                 storage=args.storage)
     bot.loop()
     if bot.target_reached:
         sys.exit(EXIT_DONE)     # supervisor.py: finished, don't restart

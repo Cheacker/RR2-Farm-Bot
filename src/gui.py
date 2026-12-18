@@ -54,6 +54,7 @@ ACTIVITY = [(re.compile(pattern), text) for pattern, text in (
     (r"\[IN_GAME\] Match ended", "Match finished, opening the chests."),
     (r"\[COF\] Melt ", "Melted an item for pearls."),
     (r"\[COF\] Sell", "Sold an item for gold."),
+    (r"\[EVENT\] storage_full", "Your gold storage is full: melting items for pearls from now on."),
     (r"\[EVENT\] break_time", "The game asks for a break: waiting, then continuing."),
     (r"\[EVENT\] food_collected", "Out of food: collected it from the farms."),
     (r"\[EVENT\] food_shop:", "Out of food: bought some with tokens."),
@@ -374,7 +375,7 @@ class App(ctk.CTk):
 
     def _bot_args(self):
         s = self.settings
-        args = ["--gold", str(s["gold"]), "--port", str(s["port"]), "--ld-index", str(s["ld_index"]),
+        args = ["--gold", str(s["gold"]), "--storage", str(s["storage"]), "--port", str(s["port"]), "--ld-index", str(s["ld_index"]),
                 "--ldconsole", os.path.join(s["ldplayer_dir"], "ldconsole.exe")]
         if s["mode"] == FARM:
             args += ["--trophy-filter", str(s["trophy_filter"])]
