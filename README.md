@@ -1,68 +1,54 @@
 # RR2 Farm Bot
 
-A bot that plays Royal Revolt 2 for you in the LDPlayer emulator. It attacks, collects the rewards and keeps
-going for hours, restarting the game by itself if something goes wrong. It only taps the screen the way a player
-would: no game files are changed and it never asks for your account.
+A bot that plays Royal Revolt 2 for you in the LDPlayer emulator and farms gold and pearls for hours. It only taps
+the screen like a player would. Built with Python, OpenCV and Tesseract.
 
-### [⬇ Download the app for Windows](https://github.com/Cheacker/RR2-Farm-Bot/releases/latest)
+# [⬇ Download for Windows](https://github.com/Cheacker/RR2-Farm-Bot/releases/latest/download/RR2Bot-windows.zip)
 
 ![The control panel](docs/app.png)
 
-## What you need
+# What you need
 
-1. **Windows 10 or 11**
-2. **[LDPlayer 9](https://www.ldplayer.net/)** with Royal Revolt 2 installed, set to:
-   - resolution **1600x900** (LDPlayer settings → Display)
-   - Android language **English** (Android settings → Languages & input)
-3. **In the game:**
-   - a **boosted Archer in troop slot 1**
-   - **Trophies:** gear set 3 holds the gear you want to attack with
-   - **Pearls:** gear set 2 holds the gear you want to attack with, and the bases you want to raid are in your
-     Favorite Players list
+## 1. Windows 10 or 11
 
-Nothing else to install: the app has everything it needs inside.
+## 2. [LDPlayer 9](https://www.ldplayer.net/)
+### • Resolution: 1600x900
+### • Android language: English
 
-## How to run
+## 3. Royal Revolt 2 inside LDPlayer
+### • You are logged in to your account
+### • A boosted Archer is in troop slot 1
+### • Your attack gear is in gear set 3
 
-1. Download **RR2Bot-…-windows.zip** from the [latest release](https://github.com/Cheacker/RR2-Farm-Bot/releases/latest)
-   and unzip it.
-2. Open LDPlayer.
-3. Run **RR2Bot.exe**. If Windows says "Windows protected your PC", click **More info → Run anyway**: the app
-   isn't code-signed.
-4. Pick what to farm, set the limits and press **Start**. Press **Stop** to end the run.
+# How to run
+
+## 1. Download the zip above and unzip it
+## 2. Open RR2Bot.exe
+### If Windows shows a blue warning: More info → Run anyway
+## 3. Pick your settings and press Start
+### LDPlayer and the game open by themselves. Don't click inside LDPlayer while the bot runs.
+
+# Settings
 
 | Setting | What it does |
 |---|---|
-| **Trophies / Pearls** | Trophies attacks opponents from the ranked list. Pearls raids your favorite bases for hidden treasures (experimental). |
-| **Opponents up to** | Highest trophy count of the opponents the bot looks for (Trophies). |
-| **Favorite bases up to** | Highest trophy count of the favorite bases it attacks (Pearls). |
-| **Melt items when gold is above** | Above this gold the bot melts reward items, below it sells them. |
-| **Advanced settings** | LDPlayer folder (found automatically), instance number and port, losing trophies on purpose. |
+| **Mode** | **Farming** attacks players and collects rewards. **Drop trophies** loses matches until you are down to the trophies you pick. |
+| **Prioritize gold / pearls** | Sells the items you win for gold, or melts them for pearls. |
+| **Melt items when gold is above** | Set your own limit: below it items are sold, above it they are melted. |
 
-Don't click inside LDPlayer while the bot runs. You can minimize it.
-
-**Run from the source code instead:** [download the code](https://github.com/Cheacker/RR2-Farm-Bot/archive/refs/heads/main.zip),
-unzip it and double-click **start.bat**. The first run installs Python (via uv) and Tesseract OCR, then the same
-window opens.
-
-## How it works
+# How it works
 
 ```
-Control panel ──▶ Supervisor ──▶ Bot ──ADB──▶ LDPlayer (Royal Revolt 2)
- (gui.py)        (supervisor.py)  (bot.py)
-                 restarts the bot   │  ▲
-                 if it freezes      ▼  │ screenshots
-                                  Vision: OpenCV template matching + Tesseract OCR
+Control panel  →  Supervisor  →  Bot  ⇄  LDPlayer
 ```
 
-The bot is a state machine: it takes a screenshot, recognizes which screen the game is on and does the next step
-(search, attack, play the match, open the chests). Popups such as breaks, updates and offers are handled along the
-way. The supervisor watches the bot and restarts it, and LDPlayer, if it crashes or stops responding. Everything
-runs on your PC. The app is built from this code by GitHub Actions.
+The bot looks at the screen, recognizes where it is in the game and makes the next move. The supervisor restarts it
+if it gets stuck. Everything runs on your PC, and GitHub Actions builds the app from the code on this page.
 
-Python · OpenCV · Tesseract · CustomTkinter · ADB
+To run it from the code instead, [download the code](https://github.com/Cheacker/RR2-Farm-Bot/archive/refs/heads/main.zip),
+unzip it and double-click `start.bat`.
 
 ---
 
-Automating a game is against most games' terms of service. Use it at your own risk.
-[MIT License](LICENSE) · [YouTube](https://www.youtube.com/@Cheacker-v5t)
+Botting may be against the game's terms of service. Use it at your own risk. [MIT License](LICENSE) ·
+[YouTube](https://www.youtube.com/@Cheacker-v5t)
