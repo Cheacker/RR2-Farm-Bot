@@ -138,11 +138,11 @@ Ana döngü (`RR2Bot.loop`), her turda:
 - State 2026-11-28 23:55: the 4 old matches (181 frames) fully reviewed: 48 marks (17 under the HUD), 14
   dismissed suggestions -> 95 treasure + 60 beam crops. The user marks most visible treasures with both a box (1)
   and a beam point (2) at the same spot, so the two classes overlap: merge them for the first model.
-- Class `spark` (key 3, 2026-12-18): the burst of light where a treasure first appears, before its beam; lasts 1-2
-  frames. Kept apart so it can be merged with beam or dropped if it gets confused with tower/spell explosions.
   Beam suggestions found **0 of 18** beam marks (within 80 px): the hand-made finder is no help; the model
   replaces it. Treasure mode keeps hitting b004 (few active favorites <= 2000): low base variety. Next: once there are ~100+ marked items, train a small classifier on the crops,
   then a detector (YOLO-nano class) over full frames; then the PathFollower detour.
+- Class `spark` (key 3, 2026-12-18): the burst of light where a treasure first appears, before its beam; lasts 1-2
+  frames. Kept apart so it can be merged with beam or dropped if it gets confused with tower/spell explosions.
 
 ## 6. Açık işler
 
