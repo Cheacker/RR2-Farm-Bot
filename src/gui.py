@@ -16,7 +16,7 @@ import customtkinter as ctk
 import instance_lock
 from bot import find_ldconsole
 from paths import LOCK_DIR, LOG_DIR, ROOT, find_tesseract, python_command
-from stats import gold_per_hour, per_hour, without_glitches
+from stats import STORAGE_MARGIN, gold_per_hour, per_hour, without_glitches
 
 APP_NAME = "RR2 Farm Bot"
 SETTINGS_PATH = os.path.join(ROOT, "settings.json")
@@ -35,11 +35,12 @@ TROPHY_CHOICES = {
 }
 TROPHY_LABEL = {FARM: "ATTACK PLAYERS UP TO", DROP: "DROP TO"}
 TROPHY_KEY = {FARM: "trophy_filter", DROP: "drop_to"}
-GOLD_MIN, GOLD_MAX = 100_000, 28_000_000
-GOLD_CHOICES = [f"{n:,}" for n in (100_000, 500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000, 15_000_000,
-                                   20_000_000, 25_000_000, 27_000_000, 28_000_000)]
-PRIORITY = {"Prioritize gold": 27_000_000, "Prioritize pearls": 100_000}
-DEFAULTS = {"mode": FARM, "trophy_filter": 600, "drop_to": 1000, "gold": 1_000_000,
+GOLD_MIN = 100_000
+STORAGE_MIN, STORAGE_MAX = 2_000_000, 28_000_000
+STORAGE_CHOICES = [f"{n:,}" for n in range(STORAGE_MIN, STORAGE_MAX + 1, 2_000_000)]
+GOLD_CHOICES = (100_000, 500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000, 15_000_000, 20_000_000, 25_000_000)
+GOLD, PEARLS = "Prioritize gold", "Prioritize pearls"
+DEFAULTS = {"mode": FARM, "trophy_filter": 600, "drop_to": 1000, "storage": STORAGE_MAX, "gold": 1_000_000,
             "ldplayer_dir": "", "ld_index": 0, "port": 5555}
 
 # Bot output -> what the player reads. Everything else stays in the log files.
@@ -53,8 +54,6 @@ ACTIVITY = [(re.compile(pattern), text) for pattern, text in (
     (r"\[IN_GAME\] Match ended", "Match finished, opening the chests."),
     (r"\[COF\] Melt ", "Melted an item for pearls."),
     (r"\[COF\] Sell", "Sold an item for gold."),
-    (r"\[EVENT\] storage_full", "Your gold storage looks full: melting items from now on."),
-    (r"\[EVENT\] storage_open", "Gold is moving again: back to your gold limit."),
     (r"\[EVENT\] break_time", "The game asks for a break: waiting, then continuing."),
     (r"\[EVENT\] food_collected", "Out of food: collected it from the farms."),
     (r"\[EVENT\] food_shop:", "Out of food: bought some with tokens."),
@@ -91,7 +90,6 @@ def load_settings():
         pass
     if s["mode"] not in ABOUT:          # settings of 0.2.0
         s["mode"] = FARM
-    s["gold"] = min(max(s["gold"], GOLD_MIN), GOLD_MAX)
     return s
 
 
@@ -125,7 +123,7 @@ def bot_running_elsewhere():
     return any(instance_lock.is_held(p) for p in LOCKS)
 
 
-def run_stats(since):
+def run_stats(since, storage):
     """Matches, gold, pearls and their hourly averages from logs/matches.csv rows written after `since`."""
     matches, series = 0, {"gold": [], "pearls": []}
     try:
@@ -147,8 +145,8 @@ def run_stats(since):
     for name, samples in series.items():
         good = without_glitches([v for _, v in samples])
         stats[name.capitalize()] = short_number(samples[good[-1]][1] if good else None)
-        rate = gold_per_hour if name == "gold" else per_hour
-        stats[f"{name.capitalize()} / hour"] = short_number(rate(samples))
+        rate = gold_per_hour(samples, storage) if name == "gold" else per_hour(samples)
+        stats[f"{name.capitalize()} / hour"] = short_number(rate)
     return stats
 
 
@@ -221,21 +219,32 @@ class App(ctk.CTk):
         row.pack(fill="x", padx=20)
         row.grid_columnconfigure((0, 1), weight=1, uniform="priority")
         self.priority = {}
-        for i, (name, gold) in enumerate(PRIORITY.items()):
+        for i, name in enumerate((GOLD, PEARLS)):
             b = ctk.CTkButton(row, text=name, height=38, font=ctk.CTkFont(size=14, weight="bold"),
-                              command=lambda g=gold: self._set_gold(g))
+                              command=lambda n=name: self._set_gold(self._priority_gold(n)))
             b.grid(row=0, column=i, sticky="ew", padx=(0, 5) if i == 0 else (5, 0))
             self.priority[name] = b
-        self._section(self.farm_only, "MELT ITEMS WHEN GOLD IS ABOVE")
-        self.gold = ctk.CTkComboBox(self.farm_only, values=GOLD_CHOICES, height=38, font=ctk.CTkFont(size=15),
-                                    dropdown_font=ctk.CTkFont(size=14), button_color=ACCENT,
-                                    button_hover_color=ACCENT_HOVER, command=lambda _: self._show_priority())
+        row = ctk.CTkFrame(self.farm_only, fg_color="transparent")
+        row.pack(fill="x", padx=20, pady=(16, 0))
+        row.grid_columnconfigure((0, 1), weight=1, uniform="gold")
+        combo = dict(width=100, height=38, font=ctk.CTkFont(size=15), dropdown_font=ctk.CTkFont(size=14),
+                     button_color=ACCENT, button_hover_color=ACCENT_HOVER)
+        self.storage = ctk.CTkComboBox(row, values=STORAGE_CHOICES, command=lambda _: self._on_storage(), **combo)
+        self.gold = ctk.CTkComboBox(row, command=lambda _: self._show_priority(), **combo)
+        for i, (text, box) in enumerate((("YOUR GOLD STORAGE", self.storage), ("MELT ABOVE", self.gold))):
+            pad = (0, 5) if i == 0 else (5, 0)
+            ctk.CTkLabel(row, text=text, font=ctk.CTkFont(size=13, weight="bold"), text_color=MUTED).grid(
+                row=0, column=i, sticky="w", padx=pad, pady=(0, 6))
+            box.grid(row=1, column=i, sticky="ew", padx=pad)
+        self.storage.bind("<FocusOut>", lambda _: self._on_storage())
+        self.storage.bind("<Return>", lambda _: self._on_storage())
         self.gold.bind("<KeyRelease>", lambda _: self._show_priority())
-        self.gold.pack(fill="x", padx=20)
-        ctk.CTkLabel(self.farm_only, text="Melting gives pearls, selling gives gold. If your storage is full "
-                                          "before this amount, the bot notices and melts.",
+        ctk.CTkLabel(self.farm_only, text="Items you win are sold for gold. Once you have more gold than "
+                                          "\"Melt above\", they are melted for pearls.",
                      text_color=MUTED, wraplength=330, justify="left").pack(anchor="w", padx=20, pady=(6, 0))
+        self.storage.set(f"{self.settings['storage']:,}")
         self._set_gold(self.settings["gold"])
+        self._on_storage()
 
         self.adv_btn = ctk.CTkButton(card, text="⚙  Advanced settings", fg_color="transparent", hover_color=TILE,
                                      text_color=MUTED, anchor="w", command=self._open_advanced)
@@ -315,11 +324,26 @@ class App(ctk.CTk):
         self.gold.set(f"{gold:,}")
         self._show_priority()
 
+    def _priority_gold(self, name):
+        return GOLD_MIN if name == PEARLS else self.settings["storage"] - STORAGE_MARGIN
+
+    def _on_storage(self):
+        """The gold limit can't pass the storage size minus the margin, and follows it in gold priority."""
+        storage = parse_int(self.storage.get())
+        storage = self.settings["storage"] if storage is None else min(max(storage, STORAGE_MIN), STORAGE_MAX)
+        gold = parse_int(self.gold.get()) or GOLD_MIN
+        followed = gold == self._priority_gold(GOLD)
+        self.settings["storage"] = storage
+        self.storage.set(f"{storage:,}")
+        top = self._priority_gold(GOLD)
+        self.gold.configure(values=[f"{n:,}" for n in GOLD_CHOICES if n < top] + [f"{top:,}"])
+        self._set_gold(top if followed or gold > top else gold)
+
     def _show_priority(self):
         """The button whose amount is in the gold box is lit, otherwise both are dim."""
         gold = parse_int(self.gold.get())
         for name, b in self.priority.items():
-            on = gold == PRIORITY[name]
+            on = gold == self._priority_gold(name)
             b.configure(fg_color=ACCENT if on else TILE, hover_color=ACCENT_HOVER,
                         text_color="white" if on else MUTED)
 
@@ -340,9 +364,10 @@ class App(ctk.CTk):
 
     def _collect(self):
         """Reads the form into self.settings. Returns an error message or None."""
-        gold = parse_int(self.gold.get())
-        if gold is None or not GOLD_MIN <= gold <= GOLD_MAX:
-            return f"The gold limit must be between {GOLD_MIN:,} and {GOLD_MAX:,}."
+        self._on_storage()
+        gold, top = parse_int(self.gold.get()), self._priority_gold(GOLD)
+        if gold < GOLD_MIN:
+            return f"\"Melt above\" must be between {GOLD_MIN:,} and {top:,}."
         self._set_gold(gold)
         self.settings["gold"] = gold
         return None
@@ -434,7 +459,7 @@ class App(ctk.CTk):
 
     def _lock_form(self, running):
         state = "disabled" if running else "normal"
-        for w in (self.mode, self.trophies, self.gold, self.adv_btn, *self.priority.values()):
+        for w in (self.mode, self.trophies, self.storage, self.gold, self.adv_btn, *self.priority.values()):
             w.configure(state=state)
         if running:
             self.start_btn.configure(text="Stop", fg_color=RED, hover_color=RED_HOVER)
@@ -485,7 +510,7 @@ class App(ctk.CTk):
             secs = int(time.time() - self.started_at)
             self.tiles["Running for"].configure(text=f"{secs // 3600}:{secs // 60 % 60:02d}:{secs % 60:02d}")
             if secs % 5 == 0:
-                for name, value in run_stats(self.started_at).items():
+                for name, value in run_stats(self.started_at, self.settings["storage"]).items():
                     if name in self.tiles:
                         self.tiles[name].configure(text=value)
         self.after(1000, self._tick)

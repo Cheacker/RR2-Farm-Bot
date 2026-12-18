@@ -25,7 +25,7 @@ uv run python tools/treasure_dataset.py                          # crops from th
 ```
 
 Options: `--port 5555`, `--ld-index 0`, `--ldconsole`, `--trophy-filter 600` (400-4000),
-`--gold 1000000` (melt/sell threshold, 100k-28M), `--drop-trophies drop_yes|drop_no`, `--drop-to 1000`, `--capture-inactives`,
+`--gold 1000000` (melt/sell threshold, 100k-27M), `--drop-trophies drop_yes|drop_no`, `--drop-to 1000`, `--capture-inactives`,
 `--mode treasure`, `--treasure-max-trophies 2000`.
 
 ## Environment
@@ -41,7 +41,7 @@ Options: `--port 5555`, `--ld-index 0`, `--ldconsole`, `--trophy-filter 600` (40
 app.py                  entry point: control panel, or --supervisor / --bot (used by the packaged exe)
 src/gui.py              control panel (CustomTkinter): mode, limits, Start/Stop, live log, stats
 src/paths.py            ROOT (repo or exe folder), LOCK_DIR, bundled Tesseract, child command lines
-src/stats.py            StorageWatch (full gold storage), hourly averages, OCR glitch filter
+src/stats.py            hourly averages, OCR glitch filter
 src/bot.py              RR2Bot: state machine, interrupts, logs
 src/treasure.py         treasure mode: favorites navigation, PathFollower, FrameRecorder, treasures.csv
 src/treasure_vision.py  treasure detection helpers (glow map, HUD mask, crop, camera shift, beam tracks)

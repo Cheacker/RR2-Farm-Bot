@@ -34,7 +34,8 @@ the screen like a player would. Built with Python, OpenCV and Tesseract.
 |---|---|
 | **Mode** | **Farming** attacks players and collects rewards. **Drop trophies** loses matches until you are down to the trophies you pick. |
 | **Prioritize gold / pearls** | Sells the items you win for gold, or melts them for pearls. |
-| **Melt items when gold is above** | Set your own limit: below it items are sold, above it they are melted. |
+| **Your gold storage** | How much gold your castle can hold. |
+| **Melt above** | Below this much gold items are sold, above it they are melted. At most 1,000,000 under your storage. |
 
 # How it works
 
