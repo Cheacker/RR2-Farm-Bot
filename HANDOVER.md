@@ -130,6 +130,8 @@ Ana döngü (`RR2Bot.loop`), her turda:
   + `index.csv`; boxes cropped 1.3x their longer side, negatives at random scales; `neg_hard` = dismissed
   suggestions + brightest glow spots away from marks; skipped frames left out). Treasures are often larger
   than 52 px and sit among units/effects: keep those (real conditions), skip only when unrecognisable.
+- `tools/treasure_grid.py`: 4x4 pages of reviewed frames (marked and unmarked) with marks drawn, matches ordered by
+  labels.json mtime so the last page is the latest work; click a tile -> runs treasure_label.py --match --frame, then reloads.
 - `tools/treasure_review.py` -> `dataset/review_marks.jpg`: numbered tile per mark to catch wrong ones; fix with
   `treasure_label.py --match <m> --frame <f>`. Marks centred under the HUD are left out of the dataset (crop is
   mostly HUD; the detector ignores the HUD): 10 of 27 on 2026-11-28.
