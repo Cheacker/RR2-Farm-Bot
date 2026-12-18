@@ -16,7 +16,7 @@ import customtkinter as ctk
 import instance_lock
 from bot import find_ldconsole
 from paths import LOCK_DIR, LOG_DIR, ROOT, find_tesseract, python_command
-from stats import STORAGE_MARGIN, earned, gold_earned
+from stats import PEARL_STEP, STORAGE_MARGIN, earned, gold_earned
 
 APP_NAME = "RR2 Farm Bot"
 SETTINGS_PATH = os.path.join(ROOT, "settings.json")
@@ -144,7 +144,7 @@ def run_stats(since, storage):
         pass
     stats = {"Matches": str(matches)}
     for name, (total, rate) in (("Gold", gold_earned(series["gold"], storage)),
-                                ("Pearls", earned(series["pearls"]))):
+                                ("Pearls", earned(series["pearls"], PEARL_STEP))):
         stats[f"{name} earned"] = short_number(total)
         stats[f"{name} / hour"] = short_number(rate)
     return stats
