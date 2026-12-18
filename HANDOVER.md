@@ -174,7 +174,7 @@ Ana döngü (`RR2Bot.loop`), her turda:
   `settings.json` all live there); `find_tesseract()` prefers the bundled `tesseract/` folder.
 - The panel starts the supervisor with `CREATE_NO_WINDOW` and reads its stdout (the bot inherits the pipe);
   Stop = `taskkill /T /F` on the supervisor. LDPlayer's folder is put first on the child's PATH so `adb` works
-  without a PATH setup. Stats come from `logs/matches.csv` rows written since Start (`stats.py` drops OCR glitches).
+  without a PATH setup. Stats come from `logs/matches.csv` rows written since Start.
   The activity box shows only lines matched by `gui.ACTIVITY`, reworded for players: a new bot message the player
   should see needs an entry there. Raw output is in `logs/bot_*.log`.
 - The exe is a console program whose window `gui.hide_own_console()` hides: as a windowed program every `adb`
@@ -193,7 +193,10 @@ Ana döngü (`RR2Bot.loop`), her turda:
   can be at most 1M below it, and "Prioritize gold" means exactly that. A full storage reads exactly its size (28,000,000 in 109 rows), so
   `gold == --storage` once means full: the bot melts for the rest of the run, whatever gold does later. Guessing a full
   storage from gold that stops growing was tried and dropped (early alarms at 4-5M).
-- **Gold / hour** stops at the first full reading and stays there.
+- **Earned gold / pearls** (`stats.earned`, user's rule): last reading minus the first one since Start, never below 0;
+  the hourly numbers use the same difference. Both gold numbers stop at the first full reading.
+- **LDPlayer is launched from its own folder** (`cwd`): it keeps its start folder locked, and the app folder could not
+  be deleted, updated or rebuilt while LDPlayer was open.
 - **Output of the packaged exe:** it ignores `PYTHONUNBUFFERED`, so `app.py` turns on line buffering; without it the
   panel showed minutes of activity at once.
 - **MELT can be inactive** for about 2 h after melting an expensive item (user): the bot then sells, by design.

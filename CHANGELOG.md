@@ -6,7 +6,7 @@
 - Prioritize gold or pearls with one click, or set your own gold limit.
 - Tell the bot how big your gold storage is (2,000,000 - 28,000,000): items are melted before it fills up.
   Once it is full, the bot keeps melting until you stop it.
-- The panel shows gold and pearls per hour, and its activity list is in plain words and instant.
+- The panel shows the gold and pearls the bot earned, in total and per hour, and its activity list is in plain words and instant.
 
 ## 0.2.0
 
