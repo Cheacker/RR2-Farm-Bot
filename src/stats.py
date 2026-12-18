@@ -4,7 +4,7 @@ STORAGE_MARGIN = 1_000_000     # the gold limit stays this far below the storage
 # Changes from one match to the next that count as the bot's doing. Attacks cost gold (up to ~400k seen) and matches
 # bring up to ~1.5M. Outside these limits: the player spent some, melted a pro item (pearls), or a misread number.
 GOLD_STEP = (-1_000_000, 3_000_000)
-PEARL_STEP = (0, 2_000)
+PEARL_STEP = (0, 800)
 
 
 def earned(samples, step):
