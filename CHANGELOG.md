@@ -13,7 +13,8 @@ Uzun, gözetimsiz çalışma için sağlamlık sürümü (Yol Haritası Faz 0).
 - **Treasure labeling tools:** `tools/treasure_label.py` lets you click the treasures on those saved frames (with
   a glow heat map to spot light beams), and `tools/treasure_dataset.py` turns the marks into a crop dataset
   (`dataset/treasure/`) for training the treasure detector. `tools/treasure_grid.py` pages through your labeled
-  frames 16 at a time with the marks drawn in (`--unmarked` for frames saved with no marks); click one to fix it.
+  frames 16 at a time with the marks drawn in (`--unmarked` for frames saved with no marks); click one to fix it. Key `3` in the labeler marks a
+  "spark", the burst of light where a treasure first appears before its beam.
 - **No more two bots on one emulator:** starting the supervisor (or the bot) a second time now stops at once with
   a message, instead of two copies fighting over the same game.
 - **No more 5-minute blindness after an emulator restart:** the bot could latch onto LDPlayer's short-lived

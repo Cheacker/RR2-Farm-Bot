@@ -1,5 +1,5 @@
 """
-Contact sheet of every treasure/beam mark, to catch wrong ones.
+Contact sheet of every treasure/beam/spark mark, to catch wrong ones.
 
 Writes dataset/review_marks.jpg: one numbered tile per mark (crop around it, the mark drawn in),
 with the match, frame and class under it. The same list is printed with its numbers.
@@ -25,7 +25,7 @@ from treasure_vision import crop  # noqa: E402
 
 FRAMES_DIR = os.path.join(ROOT, "logs", "treasure_frames")
 OUT = os.path.join(ROOT, "dataset", "review_marks.jpg")
-COLORS = {"treasure": (0, 255, 0), "beam": (0, 200, 255)}
+COLORS = {"treasure": (0, 255, 0), "beam": (0, 200, 255), "spark": (255, 0, 255)}
 
 
 def all_marks():
