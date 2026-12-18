@@ -141,6 +141,13 @@ Ana döngü (`RR2Bot.loop`), her turda:
   Beam suggestions found **0 of 18** beam marks (within 80 px): the hand-made finder is no help; the model
   replaces it. Treasure mode keeps hitting b004 (few active favorites <= 2000): low base variety. Next: once there are ~100+ marked items, train a small classifier on the crops,
   then a detector (YOLO-nano class) over full frames; then the PathFollower detour.
+- **Labeling guide (2026-12-18, plan in `YOL_HARITASI.md` 5.6):** treasure visible -> `1` box (`o` if partly
+  hidden); no extra `2` on the same spot. Beam visible -> `4` line from its highest visible point to the foot,
+  even when the foot is hidden; `o` sets the foot state (unit / HUD / off screen; at the frame edge when off
+  screen). Spark -> `3`. Nothing recognisable but a treasure is there -> `x`. Never leave a visible beam unmarked:
+  unmarked bright spots become hard negatives. Line marks store `x1,y1` (top), `x2,y2` (foot), `x,y` = foot,
+  `foot`; box marks may carry `occ: "partial"`. The dataset crops a line's body at 0.2/0.4/0.6/0.8 of its length
+  (`beam_body`, points under the HUD skipped), writes `lines.csv`, and keeps negatives away from the whole line.
 - Class `spark` (key 3, 2026-12-18): the burst of light where a treasure first appears, before its beam; lasts 1-2
   frames. Kept apart so it can be merged with beam or dropped if it gets confused with tower/spell explosions.
 

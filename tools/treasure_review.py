@@ -1,5 +1,5 @@
 """
-Contact sheet of every treasure/beam/spark mark, to catch wrong ones.
+Contact sheet of every treasure/beam/spark/line mark, to catch wrong ones.
 
 Writes dataset/review_marks.jpg: one numbered tile per mark (crop around it, the mark drawn in),
 with the match, frame and class under it. The same list is printed with its numbers.
@@ -25,7 +25,7 @@ from treasure_vision import crop  # noqa: E402
 
 FRAMES_DIR = os.path.join(ROOT, "logs", "treasure_frames")
 OUT = os.path.join(ROOT, "dataset", "review_marks.jpg")
-COLORS = {"treasure": (0, 255, 0), "beam": (0, 200, 255), "spark": (255, 0, 255)}
+COLORS = {"treasure": (0, 255, 0), "beam": (0, 200, 255), "spark": (255, 0, 255), "line": (255, 255, 0)}
 
 
 def all_marks():
@@ -39,6 +39,15 @@ def all_marks():
 
 
 def tile(frame, m, size):
+    c = COLORS.get(m["cls"], (255, 255, 255))
+    if m["cls"] == "line":
+        cx, cy = (m["x1"] + m["x2"]) // 2, (m["y1"] + m["y2"]) // 2
+        side = max(int(np.hypot(m["x2"] - m["x1"], m["y2"] - m["y1"]) * 1.3), 200)
+        img = crop(frame, cx, cy, side)
+        o = side // 2
+        cv2.line(img, (m["x1"] - cx + o, m["y1"] - cy + o), (m["x2"] - cx + o, m["y2"] - cy + o), c, 3)
+        cv2.circle(img, (m["x2"] - cx + o, m["y2"] - cy + o), 8, c, -1)
+        return cv2.resize(img, (size, size), interpolation=cv2.INTER_AREA)
     side = max(int(max(m.get("w", 0), m.get("h", 0)) * 2.2), 200)
     img = crop(frame, m["x"], m["y"], side)
     c = COLORS.get(m["cls"], (255, 255, 255))
@@ -68,7 +77,7 @@ def main():
         print(f"#{n:3d}  {m['cls']:8s}  --match {match} --frame {fname}")
         t = tile(frame, m, args.tile)
         bar = np.zeros((44, args.tile, 3), np.uint8)
-        cv2.putText(bar, f"#{n} {m['cls']}", (4, 18), 0, 0.55, COLORS.get(m["cls"], (255, 255, 255)), 2)
+        cv2.putText(bar, f"#{n} {m['cls']} {m.get('foot', m.get('occ', ''))}", (4, 18), 0, 0.55, COLORS.get(m["cls"], (255, 255, 255)), 2)
         cv2.putText(bar, f"{match[-4:]} {fname[:6]}", (4, 38), 0, 0.5, (255, 255, 255), 1)
         tiles.append(np.vstack([t, bar]))
     if not tiles:
