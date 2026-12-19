@@ -1,6 +1,6 @@
 [project]
 name = "rr2-farm-bot"
-version = "0.3.1"
+version = "0.3.2"
 description = "ADB-based farm bot for Royal Revolt 2 on LDPlayer"
 readme = "README.md"
 requires-python = ">=3.10"

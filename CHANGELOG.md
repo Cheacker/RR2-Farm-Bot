@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.3.2
+
+- The panel shows the average loop: how long one match takes from start to start.
+- Pearls earned counts every gain up to 1,200 at once; bigger ones are melted pro items.
+
 ## 0.3.1
 
 - The activity list shows every step the bot takes, in plain words.

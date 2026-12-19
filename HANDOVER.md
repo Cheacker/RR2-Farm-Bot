@@ -194,7 +194,7 @@ Ana döngü (`RR2Bot.loop`), her turda:
   `gold == --storage` once means full: the bot melts for the rest of the run, whatever gold does later. Guessing a full
   storage from gold that stops growing was tried and dropped (early alarms at 4-5M).
 - **Earned gold / pearls** (`stats.earned`, user's rule): sum of the changes between matches, never below 0. Left out:
-  gold falling over 1M or any fall in pearls (the player spent them), pearls rising over 800 at once (a melted pro
+  gold falling over 1M or any fall in pearls (the player spent them), pearls rising over 1,200 at once (a melted pro
   item), and misread numbers. The hourly numbers use the same sum. Both gold numbers stop at the first full reading.
 - **LDPlayer is launched from its own folder** (`cwd`): it keeps its start folder locked, and the app folder could not
   be deleted, updated or rebuilt while LDPlayer was open.

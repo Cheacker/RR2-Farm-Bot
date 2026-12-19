@@ -167,8 +167,8 @@ def bot_running_elsewhere():
 
 
 def run_stats(since, storage):
-    """Matches, earned gold and pearls and their hourly averages from logs/matches.csv rows written after `since`."""
-    matches, series = 0, {"gold": [], "pearls": []}
+    """What the tiles show, from the logs/matches.csv rows written after `since`."""
+    matches, last, series = 0, since, {"gold": [], "pearls": []}
     try:
         with open(MATCHES_CSV, encoding="utf-8", newline="") as f:
             for row in csv.DictReader(f):
@@ -178,13 +178,15 @@ def run_stats(since, storage):
                     continue
                 if t < since:
                     continue
-                matches += 1
+                matches, last = matches + 1, t
                 for name, samples in series.items():
                     if row.get(name):
                         samples.append((t, int(row[name])))
     except OSError:
         pass
-    stats = {"Matches": str(matches)}
+    # total time / matches, up to the last finished match so that it doesn't creep up during one
+    loop = round((last - since) / matches) if matches else None
+    stats = {"Matches": str(matches), "Average loop": f"{loop // 60}:{loop % 60:02d}" if matches else "–"}
     for name, (total, rate) in (("Gold", gold_earned(series["gold"], storage)),
                                 ("Pearls", earned(series["pearls"], PEARL_STEP))):
         stats[f"{name} earned"] = short_number(total)
@@ -364,26 +366,29 @@ class App(ctk.CTk):
         self.trophies.set(f"{self.settings[TROPHY_KEY[mode]]:,} trophies")
         if mode == FARM:
             self.farm_only.pack(fill="x", after=self.trophies)
-            self._show_tiles(("Running for", "Gold earned", "Pearls earned", "Matches", "Gold / hour", "Pearls / hour"), 3)
+            self._show_tiles(("Running for", "Matches", "Average loop"),
+                             ("Gold earned", "Gold / hour", "Pearls earned", "Pearls / hour"))
         else:
             self.farm_only.pack_forget()
-            self._show_tiles(("Running for", "Trophies now", "Matches", "Drop to"), 2)
+            self._show_tiles(("Running for", "Matches", "Average loop"), ("Trophies now", "Drop to"))
             self.tiles["Drop to"].configure(text=f"{self.settings['drop_to']:,}")
 
-    def _show_tiles(self, names, columns):
+    def _show_tiles(self, *rows):
         for child in self.tile_box.winfo_children():
             child.destroy()
-        for i in range(3):
-            self.tile_box.grid_columnconfigure(i, weight=1 if i < columns else 0, uniform="tile" if i < columns else "")
         self.tiles = {}
-        for i, name in enumerate(names):
-            tile = ctk.CTkFrame(self.tile_box, fg_color=TILE, corner_radius=10)
-            tile.grid(row=i // columns, column=i % columns, sticky="ew", padx=6, pady=6)
-            ctk.CTkLabel(tile, text=name, text_color=MUTED, font=ctk.CTkFont(size=12)).pack(anchor="w", padx=14,
-                                                                                            pady=(8, 0))
-            value = ctk.CTkLabel(tile, text="–", font=ctk.CTkFont(size=22, weight="bold"))
-            value.pack(anchor="w", padx=14, pady=(0, 8))
-            self.tiles[name] = value
+        for names in rows:
+            row = ctk.CTkFrame(self.tile_box, fg_color="transparent")     # own columns, so each row is split evenly
+            row.pack(fill="x")
+            row.grid_columnconfigure(tuple(range(len(names))), weight=1, uniform="tile")
+            for c, name in enumerate(names):
+                tile = ctk.CTkFrame(row, width=1, fg_color=TILE, corner_radius=10)
+                tile.grid(row=0, column=c, sticky="ew", padx=6, pady=6)
+                ctk.CTkLabel(tile, text=name, text_color=MUTED,
+                             font=ctk.CTkFont(size=12)).pack(anchor="w", padx=14, pady=(8, 0))
+                value = ctk.CTkLabel(tile, text="–", font=ctk.CTkFont(size=22, weight="bold"))
+                value.pack(anchor="w", padx=14, pady=(0, 8))
+                self.tiles[name] = value
 
     def _on_trophies(self, text):
         mode = self.settings["mode"]
