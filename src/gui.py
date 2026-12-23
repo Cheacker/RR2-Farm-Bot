@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import deque
 from datetime import datetime
 from tkinter import filedialog, messagebox
 
@@ -17,6 +18,8 @@ import instance_lock
 from bot import find_ldconsole
 from paths import LOCK_DIR, LOG_DIR, ROOT, find_tesseract, python_command
 from stats import PEARL_STEP, STORAGE_MARGIN, earned, gold_earned
+from themes import DEFAULT_THEME, THEMES
+from widgets import Button, Chip, Select, Surface, ThemePicker, family, mix, paint_logo, paint_mark, set_icon, tint_title_bar
 
 APP_NAME = "RR2 Farm Bot"
 SETTINGS_PATH = os.path.join(ROOT, "settings.json")
@@ -34,7 +37,7 @@ TROPHY_CHOICES = {
     DROP: [*range(300, 1001, 100), *range(1200, 2001, 200), *range(2500, 6001, 500)],
 }
 RECOMMENDED = {FARM: 600}
-TROPHY_LABEL = {FARM: "ATTACK PLAYERS UP TO", DROP: "DROP TO"}
+TROPHY_LABEL = {FARM: "Attack players up to", DROP: "Drop to"}
 TROPHY_KEY = {FARM: "trophy_filter", DROP: "drop_to"}
 GOLD_MIN = 100_000
 STORAGE_MIN, STORAGE_MAX = 2_000_000, 28_000_000
@@ -42,7 +45,7 @@ STORAGE_CHOICES = [f"{n:,}" for n in range(STORAGE_MIN, STORAGE_MAX + 1, 2_000_0
 GOLD_CHOICES = (100_000, 500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000, 15_000_000, 20_000_000, 25_000_000)
 GOLD, PEARLS = "Prioritize gold", "Prioritize pearls"
 DEFAULTS = {"mode": FARM, "trophy_filter": 600, "drop_to": 1000, "storage": STORAGE_MAX, "gold": 1_000_000,
-            "ldplayer_dir": "", "ld_index": 0, "port": 5555}
+            "ldplayer_dir": "", "ld_index": 0, "port": 5555, "theme": DEFAULT_THEME}
 
 SKIPPING, ONLINE = "skipping.", "is online right now, going back."
 # Bot output -> what the player reads: every step in plain words, no match scores or coordinates, and nothing about
@@ -115,14 +118,9 @@ ACTIVITY = [(re.compile(pattern), text) for pattern, text in (
 )]
 OWN_TROPHIES = re.compile(r"own trophies=(\d+)")
 
-ACCENT = ("#C98A12", "#E0A526")
-ACCENT_HOVER = ("#A87210", "#C48F1F")
-GREEN, GREEN_HOVER = "#2E9E5B", "#25804A"
-RED, RED_HOVER = "#C4473D", "#A23A31"
-MUTED = ("gray40", "gray65")
-CARD = ("gray92", "gray17")
-TILE = ("gray86", "gray22")
-STATUS_COLORS = {"Stopped": "gray55", "Starting": "#E0A526", "Running": "#2E9E5B", "Stopping": "#E0A526"}
+STATUS_COLOR = {"Stopped": "muted", "Starting": "warn", "Running": "ok", "Stopping": "warn"}     # Theme field
+VALUE_COLOR = {"Gold": "gold", "Pearls": "pearl"}
+WINDOW, MIN_WINDOW = (1120, 700), (980, 680)
 
 
 def load_settings():
@@ -134,6 +132,8 @@ def load_settings():
         pass
     if s["mode"] not in ABOUT:          # settings of 0.2.0
         s["mode"] = FARM
+    if s["theme"] not in THEMES:
+        s["theme"] = DEFAULT_THEME
     return s
 
 
@@ -227,7 +227,6 @@ class Activity:
 class App(ctk.CTk):
     def __init__(self):
         super().__init__()
-        ctk.set_appearance_mode("dark")
         self.settings = load_settings()
         if not self.settings["ldplayer_dir"] or not os.path.isdir(self.settings["ldplayer_dir"]):
             self.settings["ldplayer_dir"] = detect_ldplayer_dir()
@@ -236,133 +235,196 @@ class App(ctk.CTk):
         self.lines = queue.Queue()
         self.activity = Activity()
         self.status = "Stopped"
+        self.history = deque(maxlen=MAX_LOG_LINES)      # what the activity list shows, kept for a theme change
+        self.values = {}                                # and what the tiles show
+        self.theme = THEMES[self.settings["theme"]]
 
         self.title(APP_NAME)
-        self.geometry("1040x700")
-        self.minsize(900, 620)
+        self.geometry("{}x{}".format(*WINDOW))
+        self.minsize(*MIN_WINDOW)
         self.grid_columnconfigure(0, weight=0, minsize=400)
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(1, weight=1)
 
-        self._build_header()
-        self._build_settings()
-        self._build_status()
-        self._on_mode(self.settings["mode"])
-        self._refresh_checks()
+        self._build()
+        self._log_line("Ready. Press Start and the bot will open LDPlayer and the game for you.")
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(200, self._pump)
         self.after(1000, self._tick)
 
     # ── layout ────────────────────────────────────────────────────────────────
-    def _build_header(self):
-        head = ctk.CTkFrame(self, fg_color="transparent")
-        head.grid(row=0, column=0, columnspan=2, sticky="ew", padx=24, pady=(20, 8))
-        ctk.CTkLabel(head, text=APP_NAME, font=ctk.CTkFont(size=26, weight="bold")).pack(side="left")
-        ctk.CTkLabel(head, text="  Royal Revolt 2 on LDPlayer", text_color=MUTED,
-                     font=ctk.CTkFont(size=14)).pack(side="left", pady=(8, 0))
-        self.status_pill = ctk.CTkLabel(head, text="●  Stopped", font=ctk.CTkFont(size=15, weight="bold"),
-                                        text_color=STATUS_COLORS["Stopped"])
-        self.status_pill.pack(side="right")
+    def _build(self):
+        t = self.theme
+        ctk.set_appearance_mode("dark" if t.dark else "light")
+        self.configure(fg_color=t.page)
+        self.gap = 16 - t.inset             # the shadow is part of the card's box
+        self._build_header()
+        self._build_settings()
+        self._build_status()
+        self._show_mode()
+        self._refresh_checks()
+        self._set_status(self.status)
+        self._lock_form(self.proc is not None)
+        self.after(50, lambda: tint_title_bar(self, t))
+        set_icon(self, t)
 
-    def _section(self, parent, text):
-        ctk.CTkLabel(parent, text=text, font=ctk.CTkFont(size=13, weight="bold"),
-                     text_color=MUTED).pack(anchor="w", padx=20, pady=(16, 6))
+    def _set_theme(self, name):
+        if name == self.theme.name:
+            return
+        self.settings["gold"] = parse_int(self.gold.get()) or self.settings["gold"]
+        self.settings["storage"] = parse_int(self.storage.get()) or self.settings["storage"]
+        self.settings["theme"], self.theme = name, THEMES[name]
+        for child in self.winfo_children():
+            child.destroy()
+        self._build()
+        self._show_log()
+        saved = load_settings()             # only the theme: the form is saved on Start and on closing
+        save_settings({**saved, "theme": name})
+
+    def _font(self, size, weight="normal"):
+        return ctk.CTkFont(family(self, self.theme), size + self.theme.size, weight)
+
+    def _label(self, parent, text="", size=13, weight="normal", color=None, **kwargs):
+        return ctk.CTkLabel(parent, text=text, font=self._font(size, weight), text_color=color or self.theme.text,
+                            height=18, **kwargs)
+
+    def _title(self, parent, text):
+        return self._label(parent, text.upper() if self.theme.caps else text, 12 if self.theme.caps else 14, "bold",
+                           self.theme.muted)
+
+    def _card(self, **grid):
+        """A card on the page. Returns the frame to fill."""
+        t = self.theme
+        card = Surface(self, t, t.card, t.page, line=t.line, shadow=t.shadow)
+        card.grid(sticky="nsew", **grid)
+        inside = ctk.CTkFrame(card, fg_color="transparent")
+        inside.pack(fill="both", expand=True, padx=18 + t.inset, pady=16 + t.inset)
+        return inside
+
+    def _build_header(self):
+        t = self.theme
+        head = ctk.CTkFrame(self, fg_color="transparent")
+        head.grid(row=0, column=0, columnspan=2, sticky="ew", padx=24, pady=(18, 16 - t.inset))
+        logo = paint_logo(round(46 * self._get_window_scaling()), t, t.page)
+        ctk.CTkLabel(head, text="", image=ctk.CTkImage(logo, size=(46, 46))).pack(side="left", padx=(0, 12))
+        names = ctk.CTkFrame(head, fg_color="transparent")
+        names.pack(side="left")
+        ctk.CTkLabel(names, text=APP_NAME, font=self._font(23, "bold"), text_color=t.text, height=28).pack(anchor="w")
+        self._label(names, "Royal Revolt 2 on LDPlayer", 13, color=t.muted).pack(anchor="w")
+        self.status_chip = Chip(head, t, t.page)
+        self.status_chip.pack(side="right")
+        ThemePicker(head, t, THEMES, self._set_theme).pack(side="right", padx=(0, 20))
 
     def _build_settings(self):
-        card = ctk.CTkFrame(self, fg_color=CARD, corner_radius=14)
-        card.grid(row=1, column=0, sticky="nsew", padx=(24, 12), pady=(8, 24))
-        self.settings_card = card
+        t = self.theme
+        space = 10 if t.shape == "sketch" else 16      # the handwriting is taller
+        card = self._card(row=1, column=0, padx=(24 - t.inset, self.gap // 2), pady=(0, 24 - t.inset))
 
-        menu = dict(height=38, font=ctk.CTkFont(size=15), dropdown_font=ctk.CTkFont(size=14), fg_color=TILE,
-                    text_color=("black", "white"), button_color=ACCENT, button_hover_color=ACCENT_HOVER)
-        self._section(card, "MODE")
-        self.mode = ctk.CTkOptionMenu(card, values=list(ABOUT), command=self._on_mode, **menu)
-        self.mode.set(self.settings["mode"])
-        self.mode.pack(fill="x", padx=20)
-        self.mode_about = ctk.CTkLabel(card, text="", wraplength=330, justify="left", text_color=MUTED)
-        self.mode_about.pack(anchor="w", padx=20, pady=(8, 0))
+        def pair(parent, names, command):
+            row = ctk.CTkFrame(parent, fg_color="transparent")
+            row.pack(fill="x", pady=(6, 0))
+            row.grid_columnconfigure((0, 1), weight=1, uniform="pair")
+            buttons = {}
+            for i, name in enumerate(names):
+                buttons[name] = Button(row, t, name, lambda n=name: command(n))
+                buttons[name].grid(row=0, column=i, sticky="ew", padx=(0, 5) if i == 0 else (5, 0))
+            return buttons
 
-        self.trophy_title = ctk.CTkLabel(card, text="", font=ctk.CTkFont(size=13, weight="bold"), text_color=MUTED)
-        self.trophy_title.pack(anchor="w", padx=20, pady=(16, 6))
-        self.trophies = ctk.CTkOptionMenu(card, command=self._on_trophies, **menu)
-        self.trophies.pack(fill="x", padx=20)
+        self._title(card, "Mode").pack(anchor="w")
+        self.mode = pair(card, ABOUT, self._on_mode)
+        self.mode_about = self._label(card, wraplength=330, justify="left", color=t.muted)
+        self.mode_about.pack(anchor="w", pady=(8, 0))
+
+        self.trophy_title = self._title(card, "")
+        self.trophy_title.pack(anchor="w", pady=(space, 0))
+        self.trophies = Select(card, t, command=self._on_trophies)
+        self.trophies.pack(fill="x", pady=(6, 0))
 
         self.farm_only = ctk.CTkFrame(card, fg_color="transparent")
-        self._section(self.farm_only, "PRIORITY")
+        self._title(self.farm_only, "Priority").pack(anchor="w", pady=(space, 0))
+        self.priority = pair(self.farm_only, (GOLD, PEARLS), lambda n: self._set_gold(self._priority_gold(n)))
         row = ctk.CTkFrame(self.farm_only, fg_color="transparent")
-        row.pack(fill="x", padx=20)
-        row.grid_columnconfigure((0, 1), weight=1, uniform="priority")
-        self.priority = {}
-        for i, name in enumerate((GOLD, PEARLS)):
-            b = ctk.CTkButton(row, text=name, height=38, font=ctk.CTkFont(size=14, weight="bold"),
-                              command=lambda n=name: self._set_gold(self._priority_gold(n)))
-            b.grid(row=0, column=i, sticky="ew", padx=(0, 5) if i == 0 else (5, 0))
-            self.priority[name] = b
-        row = ctk.CTkFrame(self.farm_only, fg_color="transparent")
-        row.pack(fill="x", padx=20, pady=(16, 0))
+        row.pack(fill="x", pady=(space, 0))
         row.grid_columnconfigure((0, 1), weight=1, uniform="gold")
-        combo = dict(width=100, height=38, font=ctk.CTkFont(size=15), dropdown_font=ctk.CTkFont(size=14),
-                     button_color=ACCENT, button_hover_color=ACCENT_HOVER)
-        self.storage = ctk.CTkComboBox(row, values=STORAGE_CHOICES, command=lambda _: self._on_storage(), **combo)
-        self.gold = ctk.CTkComboBox(row, command=lambda _: self._show_priority(), **combo)
-        for i, (text, box) in enumerate((("YOUR GOLD STORAGE", self.storage), ("MELT ABOVE", self.gold))):
+        self.storage = Select(row, t, STORAGE_CHOICES, lambda _: self._on_storage(), editable=True)
+        self.gold = Select(row, t, command=lambda _: self._show_priority(), editable=True)
+        for i, (text, box) in enumerate((("Your gold storage", self.storage), ("Melt above", self.gold))):
             pad = (0, 5) if i == 0 else (5, 0)
-            ctk.CTkLabel(row, text=text, font=ctk.CTkFont(size=13, weight="bold"), text_color=MUTED).grid(
-                row=0, column=i, sticky="w", padx=pad, pady=(0, 6))
-            box.grid(row=1, column=i, sticky="ew", padx=pad)
-        self.storage.bind("<FocusOut>", lambda _: self._on_storage())
-        self.storage.bind("<Return>", lambda _: self._on_storage())
-        self.gold.bind("<KeyRelease>", lambda _: self._show_priority())
-        ctk.CTkLabel(self.farm_only, text="Items you win are sold for gold. Once you have more gold than "
-                                          "\"Melt above\", they are melted for pearls.",
-                     text_color=MUTED, wraplength=330, justify="left").pack(anchor="w", padx=20, pady=(6, 0))
+            self._title(row, text).grid(row=0, column=i, sticky="w", padx=pad)
+            box.grid(row=1, column=i, sticky="ew", padx=pad, pady=(6, 0))
+        self.storage.on_key("<FocusOut>", lambda _: self._on_storage())
+        self.storage.on_key("<Return>", lambda _: self._on_storage())
+        self.gold.on_key("<KeyRelease>", lambda _: self._show_priority())
+        self._label(self.farm_only, "Items you win are sold for gold. Once you have more gold than "
+                                    "\"Melt above\", they are melted for pearls.", color=t.muted, wraplength=330,
+                    justify="left").pack(anchor="w", pady=(8, 0))
         self.storage.set(f"{self.settings['storage']:,}")
         self._set_gold(self.settings["gold"])
         self._on_storage()
 
-        self.adv_btn = ctk.CTkButton(card, text="⚙  Advanced settings", fg_color="transparent", hover_color=TILE,
-                                     text_color=MUTED, anchor="w", command=self._open_advanced)
-        self.adv_btn.pack(fill="x", padx=12, pady=(12, 0))
-
-        self.start_btn = ctk.CTkButton(card, text="Start", height=56, corner_radius=12,
-                                       font=ctk.CTkFont(size=20, weight="bold"),
-                                       fg_color=GREEN, hover_color=GREEN_HOVER, command=self._start_stop)
-        self.start_btn.pack(side="bottom", fill="x", padx=20, pady=20)
+        self.start_btn = Button(card, t, "Start", self._start_stop, kind="go", height=54, size=19)
+        self.start_btn.pack(side="bottom", fill="x")
+        self.adv_btn = Button(card, t, "Advanced settings", self._open_advanced, kind="plain", height=36, size=13,
+                              weight="normal")
+        self.adv_btn.pack(side="bottom", fill="x", pady=(10, 10))
 
     def _open_advanced(self):
         AdvancedDialog(self)
 
     def _build_status(self):
-        card = ctk.CTkFrame(self, fg_color=CARD, corner_radius=14)
-        card.grid(row=1, column=1, sticky="nsew", padx=(12, 24), pady=(8, 24))
-        card.grid_columnconfigure(0, weight=1)
-        card.grid_rowconfigure(4, weight=1)
-        self.tile_box = ctk.CTkFrame(card, fg_color="transparent")
-        self.tile_box.grid(row=0, column=0, sticky="ew", padx=14, pady=(14, 0))
+        t = self.theme
+        side = ctk.CTkFrame(self, fg_color="transparent")
+        side.grid(row=1, column=1, sticky="nsew", padx=(self.gap - self.gap // 2, 24 - t.inset), pady=(0, 24 - t.inset))
+        side.grid_columnconfigure(0, weight=1)
+        side.grid_rowconfigure(2, weight=1)
+        self.tile_box = ctk.CTkFrame(side, fg_color="transparent")
+        self.tile_box.grid(row=0, column=0, sticky="ew", padx=t.inset, pady=(t.inset, 0))
         self.tiles = {}
 
-        ctk.CTkLabel(card, text="BEFORE YOU START", font=ctk.CTkFont(size=13, weight="bold"),
-                     text_color=MUTED).grid(row=1, column=0, sticky="w", padx=20, pady=(18, 4))
-        self.checks = ctk.CTkLabel(card, text="", justify="left", anchor="w", font=ctk.CTkFont(size=13))
-        self.checks.grid(row=2, column=0, sticky="ew", padx=24)
+        def card(row, pad):
+            box = Surface(side, t, t.card, t.page, line=t.line, shadow=t.shadow)
+            box.grid(row=row, column=0, sticky="nsew", pady=pad)
+            inside = ctk.CTkFrame(box, fg_color="transparent")
+            inside.pack(fill="both", expand=True, padx=18 + t.inset, pady=14 + t.inset)
+            return inside
 
-        bar = ctk.CTkFrame(card, fg_color="transparent")
-        bar.grid(row=3, column=0, sticky="ew", padx=20, pady=(18, 6))
-        ctk.CTkLabel(bar, text="ACTIVITY", font=ctk.CTkFont(size=13, weight="bold"), text_color=MUTED).pack(side="left")
-        ctk.CTkButton(bar, text="Open logs folder", width=130, height=28, fg_color=TILE, hover_color=CARD,
-                      text_color=("black", "white"), command=self._open_logs).pack(side="right")
+        start = card(1, (12 - t.inset, 0))
+        self._title(start, "Before you start").pack(anchor="w", pady=(0, 6))
+        self.checks = ctk.CTkFrame(start, fg_color="transparent")
+        self.checks.pack(fill="x")
 
-        self.log = ctk.CTkTextbox(card, font=ctk.CTkFont(family="Consolas", size=12), wrap="word",
-                                  fg_color=("gray97", "gray12"), corner_radius=10)
-        self.log.grid(row=4, column=0, sticky="nsew", padx=20, pady=(0, 20))
+        activity = card(2, (self.gap, 0) if not t.inset else (max(0, 14 - 2 * t.inset), 0))
+        bar = ctk.CTkFrame(activity, fg_color="transparent")
+        bar.pack(fill="x", pady=(0, 8))
+        self._title(bar, "Activity").pack(side="left")
+        Button(bar, t, "Open logs folder", self._open_logs, kind="plain", height=30, width=140, size=12,
+               weight="normal").pack(side="right")
+        self.log = ctk.CTkTextbox(activity, font=self._font(13), wrap="word", height=60, fg_color=t.log,
+                                  text_color=t.text, corner_radius=8, border_width=0,
+                                  scrollbar_button_color=mix(t.log, t.text, 0.25),
+                                  scrollbar_button_hover_color=mix(t.log, t.text, 0.45))
+        self.log.pack(fill="both", expand=True)
+        self.log.tag_config("time", foreground=t.muted)
+        tab = round(self._font(13).measure("00:00:00") * self._get_window_scaling()) + 12
+        self.log.configure(tabs=tab)
+        self.log.tag_config("line", lmargin2=tab)
+        self.log.bind("<Configure>", lambda _: self.log.see("end"))
         self.log.configure(state="disabled")
-        self._log_line("Ready. Press Start and the bot will open LDPlayer and the game for you.")
 
     # ── settings ──────────────────────────────────────────────────────────────
     def _on_mode(self, mode):
-        self.settings["mode"] = mode
+        if mode != self.settings["mode"]:
+            self.settings["mode"] = mode
+            self.values.clear()
+            self._show_mode()
+
+    def _show_mode(self):
+        mode = self.settings["mode"]
+        for name, b in self.mode.items():
+            b.configure(kind="on" if name == mode else "off")
         self.mode_about.configure(text=ABOUT[mode])
-        self.trophy_title.configure(text=TROPHY_LABEL[mode])
+        title = TROPHY_LABEL[mode]
+        self.trophy_title.configure(text=title.upper() if self.theme.caps else title)
         self.trophies.configure(values=[self._trophy_text(n) for n in TROPHY_CHOICES[mode]])
         self.trophies.set(self._trophy_text(self.settings[TROPHY_KEY[mode]]))
         if mode == FARM:
@@ -372,24 +434,32 @@ class App(ctk.CTk):
         else:
             self.farm_only.pack_forget()
             self._show_tiles(("Running for", "Matches", "Average loop"), ("Trophies now", "Drop to"))
-            self.tiles["Drop to"].configure(text=f"{self.settings['drop_to']:,}")
+            self._set_tile("Drop to", f"{self.settings['drop_to']:,}")
 
     def _show_tiles(self, *rows):
+        t = self.theme
         for child in self.tile_box.winfo_children():
             child.destroy()
-        self.tiles = {}
-        for names in rows:
+        self.tiles, count = {}, 0
+        for r, names in enumerate(rows):
             row = ctk.CTkFrame(self.tile_box, fg_color="transparent")     # own columns, so each row is split evenly
-            row.pack(fill="x")
+            row.pack(fill="x", pady=(0 if r == 0 else 10, 0))
             row.grid_columnconfigure(tuple(range(len(names))), weight=1, uniform="tile")
             for c, name in enumerate(names):
-                tile = ctk.CTkFrame(row, width=1, fg_color=TILE, corner_radius=10)
-                tile.grid(row=0, column=c, sticky="ew", padx=6, pady=6)
-                ctk.CTkLabel(tile, text=name, text_color=MUTED,
-                             font=ctk.CTkFont(size=12)).pack(anchor="w", padx=14, pady=(8, 0))
-                value = ctk.CTkLabel(tile, text="–", font=ctk.CTkFont(size=22, weight="bold"))
-                value.pack(anchor="w", padx=14, pady=(0, 8))
+                fill = t.tiles[count % len(t.tiles)]
+                count += 1
+                tile = Surface(row, t, fill, t.page, line=t.line, radius=min(t.card_radius, 14), width=1)
+                n = len(names)              # 10 between tiles, shared so that all come out equally wide
+                tile.grid(row=0, column=c, sticky="ew", padx=(10 * c / n, 10 * (n - 1 - c) / n))
+                self._label(tile, name, 12, color=t.muted).pack(anchor="w", padx=14, pady=(10, 0))
+                value = ctk.CTkLabel(tile, text=self.values.get(name, "–"), font=self._font(21, "bold"), height=28,
+                                     text_color=getattr(t, VALUE_COLOR.get(name.split()[0], "text")))
+                value.pack(anchor="w", padx=14, pady=(0, 9))
                 self.tiles[name] = value
+
+    def _set_tile(self, name, text):
+        self.values[name] = text
+        self.tiles[name].configure(text=text)
 
     def _trophy_text(self, n):
         return f"{n:,} trophies" + (" (recommended)" if n == RECOMMENDED.get(self.settings["mode"]) else "")
@@ -398,7 +468,7 @@ class App(ctk.CTk):
         mode = self.settings["mode"]
         self.settings[TROPHY_KEY[mode]] = parse_int(text)
         if mode == DROP:
-            self.tiles["Drop to"].configure(text=f"{parse_int(text):,}")
+            self._set_tile("Drop to", f"{parse_int(text):,}")
 
     def _set_gold(self, gold):
         self.gold.set(f"{gold:,}")
@@ -424,22 +494,30 @@ class App(ctk.CTk):
         gold = parse_int(self.gold.get())
         for name, b in self.priority.items():
             on = gold == self._priority_gold(name)
-            b.configure(fg_color=ACCENT if on else TILE, hover_color=ACCENT_HOVER,
-                        text_color="white" if on else MUTED)
+            b.configure(kind="on" if on else "off")
 
     def _refresh_checks(self):
         ld = self.settings["ldplayer_dir"]
         ld_ok = os.path.exists(os.path.join(ld, "ldconsole.exe")) and os.path.exists(os.path.join(ld, "adb.exe"))
         ocr_ok = find_tesseract() is not None
+        t = self.theme
+        ok, bad, todo = ("check", t.ok), ("cross", t.bad), ("dot", t.muted)
         lines = [
-            "✓  LDPlayer found" if ld_ok else "✗  LDPlayer not found: set its folder in Advanced settings",
-            "•  LDPlayer is set to 1600x900 and English",
-            "•  Royal Revolt 2 is installed in it and you are logged in to your account",
-            "•  Boosted Archer in troop slot 1, your attack gear in gear set 3",
+            (ok, "LDPlayer found") if ld_ok else (bad, "LDPlayer not found: set its folder in Advanced settings"),
+            (todo, "LDPlayer is set to 1600x900 and English"),
+            (todo, "Royal Revolt 2 is installed in it and you are logged in to your account"),
+            (todo, "Boosted Archer in troop slot 1, your attack gear in gear set 3"),
         ]
         if not ocr_ok:
-            lines.insert(1, "✗  Tesseract OCR not found: run start.bat to install it")
-        self.checks.configure(text="\n".join(lines))
+            lines.insert(1, (bad, "Tesseract OCR not found: run start.bat to install it"))
+        for child in self.checks.winfo_children():
+            child.destroy()
+        for (mark, color), text in lines:
+            row = ctk.CTkFrame(self.checks, fg_color="transparent")
+            row.pack(fill="x", pady=1)
+            picture = paint_mark(mark, round(16 * self._get_window_scaling()), color, t.card)
+            ctk.CTkLabel(row, text="", height=20, image=ctk.CTkImage(picture, size=(16, 16))).pack(side="left", padx=(0, 8))
+            self._label(row, text, 13, color=t.bad if mark == "cross" else None).pack(side="left")
         return ld_ok, ocr_ok
 
     def _collect(self):
@@ -503,9 +581,9 @@ class App(ctk.CTk):
         threading.Thread(target=self._read_output, args=(self.proc,), daemon=True).start()
         self.started_at = time.time()
         self._log_line(f"Starting: {self.settings['mode']}.")
-        for name, tile in self.tiles.items():
+        for name in self.tiles:
             if name != "Drop to":
-                tile.configure(text="–")
+                self._set_tile(name, "–")
         self._set_status("Starting")
         self._lock_form(True)
 
@@ -539,16 +617,16 @@ class App(ctk.CTk):
 
     def _lock_form(self, running):
         state = "disabled" if running else "normal"
-        for w in (self.mode, self.trophies, self.storage, self.gold, self.adv_btn, *self.priority.values()):
+        for w in (self.trophies, self.storage, self.gold, self.adv_btn, *self.mode.values(), *self.priority.values()):
             w.configure(state=state)
         if running:
-            self.start_btn.configure(text="Stop", fg_color=RED, hover_color=RED_HOVER)
+            self.start_btn.configure(text="Stop", kind="stop")
         else:
-            self.start_btn.configure(text="Start", fg_color=GREEN, hover_color=GREEN_HOVER)
+            self.start_btn.configure(text="Start", kind="go")
 
     def _set_status(self, status):
         self.status = status
-        self.status_pill.configure(text=f"●  {status}", text_color=STATUS_COLORS[status])
+        self.status_chip.show(status, getattr(self.theme, STATUS_COLOR[status]))
 
     # ── periodic ──────────────────────────────────────────────────────────────
     def _pump(self):
@@ -566,7 +644,7 @@ class App(ctk.CTk):
                     self._set_status("Running")
                 own = OWN_TROPHIES.search(line)
                 if own and "Trophies now" in self.tiles:
-                    self.tiles["Trophies now"].configure(text=f"{int(own.group(1)):,}")
+                    self._set_tile("Trophies now", f"{int(own.group(1)):,}")
                 text = self.activity.read(line)
                 if text:
                     batch.append(f"{time.strftime('%H:%M:%S')}  {text}")
@@ -579,26 +657,39 @@ class App(ctk.CTk):
     def _tick(self):
         if self.started_at and self.proc is not None:
             secs = int(time.time() - self.started_at)
-            self.tiles["Running for"].configure(text=f"{secs // 3600}:{secs // 60 % 60:02d}:{secs % 60:02d}")
+            self._set_tile("Running for", f"{secs // 3600}:{secs // 60 % 60:02d}:{secs % 60:02d}")
             if secs % 5 == 0:
                 for name, value in run_stats(self.started_at, self.settings["storage"]).items():
                     if name in self.tiles:
-                        self.tiles[name].configure(text=value)
+                        self._set_tile(name, value)
         self.after(1000, self._tick)
 
     def _log_line(self, line):
         self._log_lines([f"{time.strftime('%H:%M:%S')}  {line}"])
 
     def _log_lines(self, lines):
+        self.history.extend(lines)
         at_bottom = self.log.yview()[1] > 0.98
-        self.log.configure(state="normal")
-        self.log.insert("end", "\n".join(lines) + "\n")
+        self._insert_log(lines)
         extra = int(self.log.index("end-1c").split(".")[0]) - MAX_LOG_LINES
         if extra > 0:
+            self.log.configure(state="normal")
             self.log.delete("1.0", f"{extra + 1}.0")
-        self.log.configure(state="disabled")
+            self.log.configure(state="disabled")
         if at_bottom:
             self.log.see("end")
+
+    def _show_log(self):
+        self._insert_log(self.history)
+        self.log.see("end")
+
+    def _insert_log(self, lines):
+        self.log.configure(state="normal")
+        for line in lines:
+            clock, text = line[:8], line[8:].strip()
+            self.log.insert("end", clock, ("time", "line"))
+            self.log.insert("end", f"\t{text}\n", "line")
+        self.log.configure(state="disabled")
 
     def _open_logs(self):
         os.makedirs(LOG_DIR, exist_ok=True)
@@ -616,42 +707,45 @@ class App(ctk.CTk):
 
 class AdvancedDialog(ctk.CTkToplevel):
     def __init__(self, app):
-        super().__init__(app)
+        super().__init__(app, fg_color=app.theme.card)
         self.app = app
-        s = app.settings
+        s, t = app.settings, app.theme
         self.title("Advanced settings")
         self.resizable(False, False)
         self.transient(app)
-        self.grid_columnconfigure(1, weight=1)
-        pad = {"padx": (20, 10), "pady": 6, "sticky": "w"}
+        box = ctk.CTkFrame(self, fg_color="transparent")
+        box.pack(padx=24, pady=20)
 
-        ctk.CTkLabel(self, text="LDPlayer folder").grid(row=0, column=0, **pad)
-        self.ld_dir = ctk.CTkEntry(self, width=300)
-        self.ld_dir.insert(0, s["ldplayer_dir"])
-        self.ld_dir.grid(row=0, column=1, sticky="ew", pady=(18, 6))
-        ctk.CTkButton(self, text="Browse", width=80, command=self._browse, fg_color=TILE, hover_color=CARD,
-                      text_color=("black", "white")).grid(row=0, column=2, padx=(6, 20), pady=(18, 6))
-        ctk.CTkLabel(self, text="The folder that contains ldconsole.exe.", text_color=MUTED).grid(
-            row=1, column=1, columnspan=2, sticky="w")
+        def entry(parent, value, width):
+            e = ctk.CTkEntry(parent, width=width, height=38, font=app._font(14), fg_color=t.field, text_color=t.text,
+                             border_color=mix(t.field, t.text, 0.25), border_width=1, corner_radius=2 if t.shape == "chamfer" else 8)
+            e.insert(0, str(value))
+            return e
 
-        ctk.CTkLabel(self, text="Instance number").grid(row=2, column=0, **pad)
-        self.ld_index = ctk.CTkEntry(self, width=90)
-        self.ld_index.insert(0, str(s["ld_index"]))
-        self.ld_index.grid(row=2, column=1, sticky="w")
-        ctk.CTkLabel(self, text="ADB port").grid(row=3, column=0, **pad)
-        self.port = ctk.CTkEntry(self, width=90)
-        self.port.insert(0, str(s["port"]))
-        self.port.grid(row=3, column=1, sticky="w")
-        ctk.CTkLabel(self, text="Instance 0 uses port 5555, instance 1 uses 5557, and so on.",
-                     text_color=MUTED).grid(row=4, column=1, columnspan=2, sticky="w")
+        app._title(box, "LDPlayer folder").pack(anchor="w")
+        row = ctk.CTkFrame(box, fg_color="transparent")
+        row.pack(fill="x", pady=(6, 0))
+        self.ld_dir = entry(row, s["ldplayer_dir"], 340)
+        self.ld_dir.pack(side="left", padx=(0, 8))
+        Button(row, t, "Browse", self._browse, kind="plain", height=38, width=96, size=13).pack(side="left")
+        app._label(box, "The folder that contains ldconsole.exe.", color=t.muted).pack(anchor="w", pady=(6, 0))
 
-        buttons = ctk.CTkFrame(self, fg_color="transparent")
-        buttons.grid(row=6, column=0, columnspan=3, sticky="e", padx=20, pady=(14, 18))
-        ctk.CTkButton(buttons, text="Cancel", width=100, fg_color=TILE, hover_color=CARD,
-                      text_color=("black", "white"), command=self.destroy).pack(side="left", padx=(0, 8))
-        ctk.CTkButton(buttons, text="Save", width=100, fg_color=ACCENT, hover_color=ACCENT_HOVER,
-                      command=self._save).pack(side="left")
+        row = ctk.CTkFrame(box, fg_color="transparent")
+        row.pack(fill="x", pady=(18, 0))
+        self.ld_index, self.port = entry(row, s["ld_index"], 150), entry(row, s["port"], 150)
+        for i, (text, e) in enumerate((("Instance number", self.ld_index), ("ADB port", self.port))):
+            app._title(row, text).grid(row=0, column=i, sticky="w", padx=(0, 16))
+            e.grid(row=1, column=i, sticky="w", padx=(0, 16), pady=(6, 0))
+        app._label(box, "Instance 0 uses port 5555, instance 1 uses 5557, and so on.", color=t.muted).pack(
+            anchor="w", pady=(6, 0))
+
+        row = ctk.CTkFrame(box, fg_color="transparent")
+        row.pack(anchor="e", pady=(22, 0))
+        Button(row, t, "Cancel", self.destroy, kind="plain", width=110).pack(side="left", padx=(0, 10))
+        Button(row, t, "Save", self._save, kind="go", width=110).pack(side="left")
         self.after(100, self._focus)
+        self.after(50, lambda: tint_title_bar(self, t))
+        set_icon(self, t)
 
     def _focus(self):
         self.lift()

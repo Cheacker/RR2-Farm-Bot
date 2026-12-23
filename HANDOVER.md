@@ -180,6 +180,13 @@ Ana döngü (`RR2Bot.loop`), her turda:
 - The exe is a console program whose window `gui.hide_own_console()` hides: as a windowed program every `adb`
   call of the bot would flash a console window. Same reason `start.bat` runs `pythonw` for the panel but the
   panel runs `python.exe` for the supervisor.
+- **Look (0.4.0):** every color, font and edge shape comes from a `Theme` in `src/themes.py`; a new theme is one more
+  entry there. `src/widgets.py` paints backgrounds with Pillow (`paint`: round / chamfer / sketch edges, gradient,
+  soft or offset shadow) because CustomTkinter only has plain rounded corners. `App._set_theme` destroys and rebuilds
+  the whole window: anything shown must be restorable from `settings`, `values` (tiles; write with `_set_tile`) or
+  `history` (activity). Start height must fit Sketchbook, whose font is the tallest (980x680 minimum).
+- `docs/app.ico` is the exe icon; the window icon is painted per theme (`widgets.set_icon`).
+- The app in `dist` can't be rebuilt while it runs: `.\build.ps1 -Out dist\new`.
 - Build: `build.ps1` (PyInstaller onedir + En_Templates + Tesseract exe/dlls/eng.traineddata/license → zip).
   Release: push a tag `vX.Y.Z` → `.github/workflows/release.yml` builds on windows-latest (Tesseract from choco)
   and publishes `RR2Bot-windows.zip` with a fixed two-line text.
