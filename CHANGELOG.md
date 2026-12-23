@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.4.0
+
+- New look: redesigned layout, buttons, cards and drop-downs, and its own icon.
+- Five themes, one click at the top right: Royal, Studio, Aurora, Daylight and Sketchbook (pastel, hand-drawn).
+  You can change the theme while the bot runs, and the app remembers it.
+
 ## 0.3.3
 
 - 600 trophies is marked as the recommended opponent range, and the start text reads better.
