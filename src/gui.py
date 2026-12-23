@@ -33,6 +33,7 @@ TROPHY_CHOICES = {
     FARM: [*range(400, 1600, 100), *range(1600, 4001, 200)],
     DROP: [*range(300, 1001, 100), *range(1200, 2001, 200), *range(2500, 6001, 500)],
 }
+RECOMMENDED = {FARM: 600}
 TROPHY_LABEL = {FARM: "ATTACK PLAYERS UP TO", DROP: "DROP TO"}
 TROPHY_KEY = {FARM: "trophy_filter", DROP: "drop_to"}
 GOLD_MIN = 100_000
@@ -355,15 +356,15 @@ class App(ctk.CTk):
                                   fg_color=("gray97", "gray12"), corner_radius=10)
         self.log.grid(row=4, column=0, sticky="nsew", padx=20, pady=(0, 20))
         self.log.configure(state="disabled")
-        self._log_line("Ready. Press Start: LDPlayer and the game open by themselves.")
+        self._log_line("Ready. Press Start and the bot will open LDPlayer and the game for you.")
 
     # ── settings ──────────────────────────────────────────────────────────────
     def _on_mode(self, mode):
         self.settings["mode"] = mode
         self.mode_about.configure(text=ABOUT[mode])
         self.trophy_title.configure(text=TROPHY_LABEL[mode])
-        self.trophies.configure(values=[f"{n:,} trophies" for n in TROPHY_CHOICES[mode]])
-        self.trophies.set(f"{self.settings[TROPHY_KEY[mode]]:,} trophies")
+        self.trophies.configure(values=[self._trophy_text(n) for n in TROPHY_CHOICES[mode]])
+        self.trophies.set(self._trophy_text(self.settings[TROPHY_KEY[mode]]))
         if mode == FARM:
             self.farm_only.pack(fill="x", after=self.trophies)
             self._show_tiles(("Running for", "Matches", "Average loop"),
@@ -389,6 +390,9 @@ class App(ctk.CTk):
                 value = ctk.CTkLabel(tile, text="–", font=ctk.CTkFont(size=22, weight="bold"))
                 value.pack(anchor="w", padx=14, pady=(0, 8))
                 self.tiles[name] = value
+
+    def _trophy_text(self, n):
+        return f"{n:,} trophies" + (" (recommended)" if n == RECOMMENDED.get(self.settings["mode"]) else "")
 
     def _on_trophies(self, text):
         mode = self.settings["mode"]

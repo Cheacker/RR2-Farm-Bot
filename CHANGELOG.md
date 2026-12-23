@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.3.3
+
+- 600 trophies is marked as the recommended opponent range, and the start text reads better.
+
 ## 0.3.2
 
 - The panel shows the average loop: how long one match takes from start to start.
