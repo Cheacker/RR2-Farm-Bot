@@ -153,6 +153,20 @@ Ana döngü (`RR2Bot.loop`), her turda:
   (`beam_body`, points under the HUD skipped), writes `lines.csv`, and keeps negatives away from the whole line.
 - Class `spark` (key 3, 2026-12-18): the burst of light where a treasure first appears, before its beam; lasts 1-2
   frames. Kept apart so it can be merged with beam or dropped if it gets confused with tower/spell explosions.
+- **First models (2026-12-24, 57 labeled matches, 15 bases; b007, b012, b014 held out and never trained on):**
+  - Crop classifier (MobileNetV3-small, held-out crops): treasure 35/38 (clear 21/21, partly hidden 14/17), beam body
+    110/118, spark 15/17, 35 false hits on 2,924 negatives. The labels are learnable.
+  - Full-frame detector (`yolo26n-pose`, 960 px, 40 epochs, 397 frames, last checkpoint; no checkpoint was picked on
+    the held-out bases), 418 held-out frames at confidence 0.3: beams 38/50 (precision 0.60, foot error median
+    14 px), treasures 19/45 (clear 16/23, precision 0.43), sparks 0/20. False alarm in 32 of 361 empty frames.
+    62 ms per frame on the i5-12450H (PyTorch, not exported).
+  - 33 of the 50 false alarms are in b012 (desert), mostly red rocks and blue-hooded archers taken for treasures. A few
+    false alarms look like real treasures missing from the labels (`20261218_165645_b014` 0015.5,
+    `20261129_135701_b007` 0015.6, `20261218_164440_b012` 0044.1); the labels and the scores above were left as is.
+  - Not good enough to label on its own; usable for suggestions. Only 132 of the empty training frames were used: add
+    the rest as negatives, label more matches, then retrain. Keep the three bases out of training.
+  - Weights: `dataset/runs/first/weights/last.pt` (gitignored). Training dependencies are declared inside the two
+    scripts (`uv run tools/...`), never in `pyproject.toml`.
 
 ## 6. Açık işler
 

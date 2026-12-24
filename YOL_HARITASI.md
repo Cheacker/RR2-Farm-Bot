@@ -288,8 +288,9 @@ treasures found and false alarms per frame. Beam: pixel error of the predicted f
 **Order:**
 1. Labeler: line mark (`4`) and occlusion (`o`); grid/review/dataset tools know lines. Done 2026-12-18.
 2. Label with the new format. Target: 15+ different bases, ~300 treasures, ~150 beam lines.
-3. Quick check: crop classifier on CPU (minutes).
-4. Full-frame detector training (Colab GPU).
+3. Quick check: crop classifier on CPU (minutes). Done 2026-12-24.
+4. Full-frame detector training. First model trained on the CPU 2026-12-24 (3.3 h, no Colab needed); results in
+   `HANDOVER.md` 5b. Next: more negatives and more labeled matches, then a second model.
 5. Bot: temporal fusion, minimap, PathFollower detour.
 
 **Why not learn from video alone (no labels):** self-supervised learning from raw video would need far more
