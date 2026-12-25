@@ -3,7 +3,8 @@
 ## 0.5.0
 
 - The bot watches the free chest video for you, in every mode: it looks in the gift box every 32 minutes, and when the
-  Legendary Magic Chest is ready it plays the video, closes it and goes on.
+  Legendary Magic Chest is ready it plays the video, closes it and goes on. When the game has no video yet, it looks
+  again after 5 minutes.
 - The bot gets out of more kinds of video ads: close and skip buttons in any corner or in words, and the back key when an
   ad shows no way out or opens the store.
 - The bot sees the screen about twice as fast, so it reacts sooner.
