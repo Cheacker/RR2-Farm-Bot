@@ -1,7 +1,7 @@
 # RR2 Farm Bot
 
-A bot that plays Royal Revolt 2 for you in the LDPlayer emulator and farms gold and pearls for hours. It only taps
-the screen like a player would. Built with Python, OpenCV and Tesseract.
+A bot that plays Royal Revolt 2 for you in the LDPlayer emulator and farms gold and pearls for hours. It also
+watches the video ads for the free Legendary Magic Chest. It only taps the screen like a player would. Built with Python, OpenCV and Tesseract.
 
 ### [⬇ Download for Windows](https://github.com/Cheacker/RR2-Farm-Bot/releases/latest/download/RR2Bot-windows.zip)
 
