@@ -9,10 +9,11 @@ import subprocess
 import cv2
 import numpy as np
 import ads
-from controller import ADBController
+from controller import ADBController, CAPTURE_PACE
 from vision import VisionInterpreter, FULL
 from player_db import PlayerDB
 from paths import ROOT as ROOT_DIR, LOG_DIR, LOCK_DIR, TEMPLATE_DIR, EXIT_DONE
+from treasure_detect import TreasureDetector
 from treasure import (TreasureBases, PathFollower, FrameRecorder, read_hidden_treasures, write_treasure_row,
                       FAV_ROW_TROPHIES, FAV_ROW_NAME)
 
@@ -237,6 +238,7 @@ class RR2Bot:
         self._treasure_max       = treasure_max_trophies
         self.bases               = TreasureBases() if mode == "treasure" else None
         self.frames              = FrameRecorder(TREASURE_FRAMES) if mode == "treasure" else None
+        self.treasures           = TreasureDetector.load() if mode == "treasure" else None
         self._follower           = None
         self._target_base        = None   # (base id, trophies) being attacked
         self._nav_miss           = 0
@@ -346,6 +348,7 @@ class RR2Bot:
                 if self._follower and self.state != State.IN_GAME:
                     self._follower.stop()
                     self._follower = None
+                    self.adb.capture_pace = CAPTURE_PACE
 
                 # A handler's primary anchor template missing 10 times in a row usually
                 # means we're not actually on the screen self.state assumes (stuck popup,
@@ -1582,8 +1585,9 @@ class RR2Bot:
         bid = self._target_base[0] if self._target_base else None
         if bid:
             self.bases.attacked(bid)
-        self._follower = PathFollower(self.adb.touch(), self.vision)
+        self._follower = PathFollower(self.adb.touch(), self.vision, self.treasures)
         self._follower.start()
+        self.adb.capture_pace = 0       # every frame counts for the detours
         self.frames.start(bid or "unknown")
         self._in_game_start = time.time()
         self._last_in_game_find_state = time.time()
@@ -1594,8 +1598,9 @@ class RR2Bot:
         now = time.time()
         f = self._follower
         if f is None:   # e.g. resynced into a running match: just take over
-            self._follower = f = PathFollower(self.adb.touch(), self.vision)
+            self._follower = f = PathFollower(self.adb.touch(), self.vision, self.treasures)
             f.start()
+            self.adb.capture_pace = 0
             self._in_game_start = self._in_game_start or now
         if now - self._in_game_start > 200:
             f.stop()
@@ -1610,7 +1615,8 @@ class RR2Bot:
                 self._match_outcome = "castle" if f.at_castle else "finished"
             time.sleep(3)   # reward counters animate; the panel scrolls to the treasures
             res = self.adb.current_screen()
-            treasures = read_hidden_treasures(self.vision, res) if res is not None else []
+            still = res is not None and self.vision.find_template(res, "btn_continue", threshold=0.95)
+            treasures = read_hidden_treasures(self.vision, res) if still else ["?"]     # "?" = not read
             if res is not None:
                 os.makedirs(TREASURE_SHOTS, exist_ok=True)
                 cv2.imwrite(os.path.join(TREASURE_SHOTS, f"{time.strftime('%Y%m%d_%H%M%S')}.png"), res)
@@ -1621,9 +1627,10 @@ class RR2Bot:
                                                    f"{now - self._in_game_start:.0f}", " | ".join(treasures)])
             except OSError as e:
                 print(f"[TREASURE] csv write failed: {e}")
-            self.frames.finish(treasures, self._match_outcome)
+            self.frames.finish(treasures, self._match_outcome, f.seeker.log)
             print(f"[TREASURE] base {bid}: {self._match_outcome}, treasures: {treasures or 'none'}")
-            self.adb.tap(*cont)
+            if still or res is None:    # else the screen has moved on: the tap would hit a chest
+                self.adb.tap(*cont)
             self._in_game_start = 0
             self.state = State.CHAMBER_OF_FORTUNE
             time.sleep(1.25)
@@ -1644,7 +1651,7 @@ class RR2Bot:
             self.adb.tap(*retreat)
             time.sleep(1.5)
             return
-        f.step(screen)
+        f.step(screen, self.adb.last_capture)
         self.frames.save(screen, f.last_seen_x)
 
     # ── Session log helpers ───────────────────────────────────────────────────

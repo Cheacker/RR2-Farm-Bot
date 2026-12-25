@@ -136,7 +136,39 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   untried heading. Every card is cast first, the king walks off 2 s later (walking at once missed the treasures by the gate). x ≥ 1120 = castle → finger up, spells only. Owner online ("Take me back") skips the base for 15 min. Death before the castle counts (`path_deaths` in bases.json); the 2nd bans the base; at the castle
   it counts as success (user).
 - Known limit (user, 2026-11-26): the king walks along the path **edge**, so treasures dropped in the middle are
-  missed (about half).
+  missed (about half). The detours below are the answer to that.
+- After the victory the top bar disappears: no key or touch from then on, it would skip the result screen (its treasures
+  were lost, and the CONTINUE tap hit a chest). An unread result is written as `?`.
+
+### Treasure detours (2026-12-25)
+
+- `src/treasure_detect.py`: `s960` as OpenVINO FP16 in `models/treasure.xml/.bin` (**gitignored, local only**), run on every
+  in-match frame: GPU, else CPU. Needs the `treasure` dependency group (`uv run --group treasure python src/bot.py --mode
+  treasure`). Without model or package the bot walks the path as before. The packaged app has neither, and the panel has
+  no treasure mode. Make the files from an Ultralytics OpenVINO export with `ov.save_model(..., compress_to_fp16=True)`.
+  Publishing the model needs a decision first: 20 MB in git, and Ultralytics models are AGPL-3.0 while the repo is MIT.
+- `Walk` (finger commands -> where the king went), `TreasureSeeker` (which spot, for how long), `PathFollower._go` (tap).
+- **How the king moves (measured):** finger held = he walks on and never stops; a tap, even 60 ms = he walks to that point
+  and stops. So the path is walked with a held finger and a treasure is **tapped again on every frame**. He is fixed on
+  screen, feet at (800, 420); the world moves ~330 px/s, in bursts up to ~950 px/s.
+- A frame is ~0.5 s old when the bot reacts: `Walk.moved` shifts the spot by what he walked since. Following spots by the
+  nearest detection alone mixed them up; image-based camera motion (ORB, patch matching) was slow and unreliable.
+- Matches of 2026-12-25 (same favorites, <= 2200). "Seen" = separate sightings of a treasure on screen:
+
+  | Version | Matches | Collected | Seen | Result |
+  |---|---|---|---|---|
+  | no detours | 12 | 13 | 22 | 0.59 |
+  | A: finger held on the nearest detection | 12 | 20 | 28 | 0.71 |
+  | B: spots followed by walking direction, finger held | 8 | 10 | 18 | 0.56 |
+  | D: tap when nearer than 400 px | 10 | 11 | 21 | 0.52 |
+  | E: always tap, start at once at score 0.8 (**in the code**) | 12 | 4 | 7 | 0.57 |
+
+  **Not proven yet that E collects more:** the numbers are small, sightings are a rough count, and pearls are merged into
+  one result row. In a simulation with the real delays and speed bursts E picks up 52-80 %, D 39-69 %, A 8-25 %.
+- **Treasures got rare in the last round** (7 sightings in 12 matches instead of ~25; checked by eye, there were none). Probably
+  because the same bases were attacked again and again that evening. Measure E again on another day.
+- `result.json` of a match lists its detours (`end`, distances, seconds); "picked up" there means "disappeared next to the
+  king" and is too optimistic. Test scripts: `dataset/detour/` (local only).
 
 ### Treasure detection (data stage, 2026-11-28)
 
@@ -240,7 +272,7 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
     start of a capture to the result: ~0.55 s. FPS differences are within match-to-match noise.
   - Capture: the slow part of `device.shell("screencap")` is adbutils' shell transfer (raw 1.37 s), not the capture.
     `adb exec-out screencap` = 16-byte header + RGBA, pixel-identical to the PNG.
-  - At ~0.6 s per frame `PathFollower.step` must stay at ~1.3 s, or "stalled" triggers too early (the test did this).
+  - At ~0.6 s per frame the walk along the path must stay at ~1.3 s (`STEP_EVERY`), or "stalled" triggers too early.
   - Equal false alarms (~40 wrong spots): `s960` at 0.4 finds 188/263, `n960` at 0.3 finds 174/263.
   - Scripts in `dataset/speed/` (local only): `export.py`, `idle.py`, `match_test.py <rounds>` (starts on a running emulator).
 - **Training on Colab** (scripts in `dataset/colab/`, local only; `uvx --from google-colab-cli colab ...`, user signs in):
