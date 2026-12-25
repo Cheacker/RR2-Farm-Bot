@@ -57,7 +57,7 @@ DEFAULT_REGIONS = {
     # Phase 0 additions (cropped from saved screenshots)
     "popup_break_time":      (580, 290, 1110, 490),
     "popup_update":          (580, 270, 1110, 510),
-    "btn_retreat":           (920, 640, 1340, 860),
+    "btn_retreat":           (780, 640, 1340, 860),   # the revive-token dialog is narrower: button starts at x 814
     "title_shop":            (0, 0, 260, 190),
     "text_downloading":      (480, 520, 900, 700),
     # "Not enough Food?" popup (2026-11-23): title top-left, farm COLLECT at (998, 635)
