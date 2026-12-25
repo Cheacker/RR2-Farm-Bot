@@ -244,6 +244,12 @@ class ADBController:
             print(f"[ADB] resolve-activity failed: {e}")
         return None
 
+    def bring_to_front(self, package):
+        """Back to the running game without restarting it."""
+        component = self._resolve_launch_component(package) if self.device else None
+        if component:
+            self._sh(f"am start -n {component}")
+
     def restart_game(self, package: str, wait: int = 13):
         if not self.device:
             return
