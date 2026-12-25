@@ -1,11 +1,17 @@
 import adbutils
 import cv2
 import numpy as np
+import shutil
+import struct
 import time
 import subprocess
 
 SHELL_TIMEOUT = 10  # seconds; any single ADB shell command taking longer is treated as a wedged socket
-CAPTURE_TIMEOUT = 8  # seconds per screencap attempt; a healthy one takes ~1.2 s
+CAPTURE_TIMEOUT = 8  # seconds per screencap attempt; a healthy one takes ~0.5 s (raw) or ~1.2 s (PNG)
+# Shortest time between two captures outside treasure matches. Raw capture is twice as fast as the PNG
+# one the miss counters and menu animations were tuned on; without this they would all run out early.
+CAPTURE_PACE = 1.2
+RAW_MAX_FAILURES = 3  # raw captures failing in a row before only PNG is used (until the next reconnect)
 
 
 class ADBController:
@@ -17,6 +23,9 @@ class ADBController:
         self.last_capture_error = None
         self.capture_count = 0      # screencaps taken, for the hourly timing summary
         self.capture_seconds = 0.0  # total time spent in them
+        self.capture_pace = CAPTURE_PACE    # the treasure match sets 0: there every frame counts
+        self.last_capture = 0.0         # when the last picture was taken
+        self._raw_failures = 0
         if connect_on_init:
             self._connect()
 
@@ -37,6 +46,7 @@ class ADBController:
         # gets polled every few seconds while an emulator is booting, and resetting
         # the adb server mid-boot was actively breaking connections that would have
         # come up fine on their own -- plain 'adb connect' polling is enough.
+        self._raw_failures = 0
         candidates = self._candidate_ports()
         for candidate in candidates:
             print(f"Connecting to emulator on port {candidate}...")
@@ -112,18 +122,45 @@ class ADBController:
         except Exception as e:
             print(f"[ADB] Failed to set resolution: {e}")
 
+    def _capture_raw(self):
+        """The screen as uncompressed RGBA through `adb exec-out`: ~0.5 s instead of ~1.1 s for the
+        PNG, same pixels. Raises on anything unexpected; current_screen() then takes the PNG."""
+        adb = shutil.which("adb") or adbutils.adb_path()
+        p = subprocess.run([adb, "-s", self.device.serial, "exec-out", "screencap"],
+                           capture_output=True, timeout=CAPTURE_TIMEOUT)
+        data = p.stdout
+        if len(data) < 16:
+            raise RuntimeError(p.stderr.decode(errors="replace").strip() or "empty raw screencap")
+        w, h = struct.unpack("<II", data[:8])
+        header = len(data) - w * h * 4      # 12 or 16 bytes, depending on the Android version
+        if header not in (12, 16):
+            raise RuntimeError(f"unexpected raw screencap: {w}x{h}, {len(data)} bytes")
+        rgba = np.frombuffer(data, np.uint8, offset=header).reshape(h, w, 4)
+        return cv2.cvtColor(rgba, cv2.COLOR_RGBA2BGR)
+
+    def _capture_png(self):
+        img_bytes = self.device.shell("screencap -p", encoding=None, timeout=CAPTURE_TIMEOUT)
+        if not img_bytes:
+            return None
+        return cv2.imdecode(np.frombuffer(img_bytes, np.uint8), cv2.IMREAD_COLOR)
+
     def current_screen(self, retries=4):
         if not self.device:
             return None
+        wait = self.last_capture + self.capture_pace - time.time()
+        if 0 < wait <= self.capture_pace:
+            time.sleep(wait)
         self.last_capture_error = None
+        raw = self._raw_failures < RAW_MAX_FAILURES
         for attempt in range(retries):
             try:
+                self.last_capture = time.time()
                 t0 = time.perf_counter()
-                img_bytes = self.device.shell("screencap -p", encoding=None, timeout=CAPTURE_TIMEOUT)
-                if not img_bytes:
+                img = self._capture_raw() if raw else self._capture_png()
+                if raw:
+                    self._raw_failures = 0
+                if img is None:
                     continue
-                nparr = np.frombuffer(img_bytes, np.uint8)
-                img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
                 self.capture_count += 1
                 self.capture_seconds += time.perf_counter() - t0
                 if img is not None and 5 < img.mean() < 250:
@@ -133,6 +170,11 @@ class ADBController:
             except Exception as e:
                 print(f"Failed to capture screen: {e}")
                 self.last_capture_error = str(e)
+                if raw:
+                    raw = False     # the remaining attempts of this call take the PNG
+                    self._raw_failures += 1
+                    if self._raw_failures == RAW_MAX_FAILURES:
+                        print("[ADB] Fast capture keeps failing, using the slower PNG capture")
                 if "not found" in str(e):
                     # the serial itself is gone (e.g. the transient emulator-5554 entry):
                     # retrying it is pointless, reconnect right away

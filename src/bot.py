@@ -1778,6 +1778,7 @@ class RR2Bot:
             if time.time() - loop1_start > self._COF_LOOP_TIMEOUT:
                 print(f"[COF] Chest-opening loop stuck for {self._COF_LOOP_TIMEOUT}s — restarting game...")
                 self._restart_game("COF: chest loop stuck 90s")
+                self._chest_taps = 0
                 self.state = State.HOME
                 return
             time.sleep(0.1)
@@ -1818,10 +1819,12 @@ class RR2Bot:
                     self._chest_taps += 1
 
         loop2_start = time.time()
+        closed_seen = 0
         while self.running:
             if time.time() - loop2_start > self._COF_LOOP_TIMEOUT:
                 print(f"[COF] Post-chest loop stuck for {self._COF_LOOP_TIMEOUT}s — restarting game...")
                 self._restart_game("COF: post-chest loop stuck 90s")
+                self._chest_taps = 0    # else every following match skips its chests and hangs here too
                 self.state = State.HOME
                 return
             time.sleep(0.1)
@@ -1845,7 +1848,15 @@ class RR2Bot:
                 self._cof_tap_home()
                 return
 
-            chest_count = len(self._find_chests(f))
+            chests = self._find_chests(f)
+            chest_count = len(chests)
+            # 4+ chests still closed for several frames: a tap was counted that the game didn't take
+            closed_seen = closed_seen + 1 if chest_count >= 4 else 0
+            if closed_seen >= 4:
+                print(f"[COF] {chest_count} chests are still closed, opening one more...")
+                self.adb.tap(*chests[0])
+                closed_seen = 0
+                continue
             if chest_count == 0:
                 self._cof_tap_home()
                 time.sleep(1)
