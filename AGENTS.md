@@ -50,6 +50,7 @@ src/stats.py            gold / pearls the bot earned, in total and per hour
 src/bot.py              RR2Bot: state machine, interrupts, logs
 src/treasure.py         treasure mode: favorites navigation, PathFollower, FrameRecorder, treasures.csv
 src/treasure_vision.py  treasure detection helpers (glow map, HUD mask, crop, camera shift, beam tracks)
+src/ads.py              finds the close / skip icon of a video ad
 src/controller.py       ADB (every shell call has a timeout), real-finger touch()
 src/vision.py           DEFAULT_REGIONS, find_template(region=None|FULL|box), OCR
 src/player_db.py        player_data.json (active 15 min / permanently unattackable)

@@ -97,6 +97,11 @@ ACTIVITY = [(re.compile(pattern), text) for pattern, text in (
     (r"\[COF\] Sell", "Sold an item for gold."),
     (r"\[COF\] Match #(\d+) ", r"Match \1 done, back to the castle."),
     (r"\[EVENT\] drop_target_reached: (\d+)", r"Done: you are at \1 trophies."),
+    # free chest for a video
+    (r"\[VIDEO\] Opening the gift box", "Looking for the free video chest."),
+    (r"\[VIDEO\] The free chest is not ready", "The free video chest isn't ready yet."),
+    (r"\[EVENT\] video_watched", "Watched a video for a free chest."),
+    (r"\[EVENT\] video_failed", "The video for the free chest didn't work, trying again later."),
     # waiting and recovering
     (r"\[EVENT\] break_time", "The game asks for a break: waiting, then continuing."),
     (r"\[BREAK\] Over", "The break is over."),

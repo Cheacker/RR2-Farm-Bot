@@ -165,15 +165,20 @@ class ADBController:
     def focused_package(self):
         """Package of the window that has focus (e.g. com.android.vending when the
         Play Store is in front), or None."""
+        window = self.focused_window()
+        return window.split("/")[0] if window else None
+
+    def focused_window(self):
+        """'package/activity' of the window that has focus, or None."""
         if not self.device:
             return None
         try:
             out = self._sh("dumpsys window windows | grep -E 'mCurrentFocus'")
             for token in out.replace("}", " ").split():
                 if "/" in token and "." in token:
-                    return token.split("/")[0]
+                    return token
         except Exception as e:
-            print(f"[ADB] focused_package failed: {e}")
+            print(f"[ADB] focused_window failed: {e}")
         return None
 
     def package_version(self, package):

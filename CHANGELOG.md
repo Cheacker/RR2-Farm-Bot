@@ -1,7 +1,9 @@
 # Release notes
 
-## 0.4.1
+## 0.5.0
 
+- The bot watches the free chest video for you, in every mode: it looks in the gift box every 32 minutes, and when the
+  Legendary Magic Chest is ready it plays the video, closes it and goes on.
 - When your hero dies and the game offers a revive token, the bot retreats at once instead of waiting out the match.
 - Treasure mode waits for the Favorites list to load instead of deciding that nobody can be attacked.
 
