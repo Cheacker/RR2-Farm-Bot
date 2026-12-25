@@ -796,21 +796,36 @@ class RR2Bot:
                 screen = self.adb.current_screen()
                 if screen is not None and self.vision.find_template(screen, "btn_extra_chest_wait", threshold=0.95):
                     print("[VIDEO] The free chest is not ready yet")
-                    self.adb.tap(*POPUP_CLOSE_COORDS)
-                    self._sleep(1)
+                    self._close_daily_rewards()
                     return
             if not pos:
                 self._save_debug_screen(f"video_{name}")
                 self._event("video_failed", f"{name} not found")
+                self._close_daily_rewards()
                 return
             if name != "title_daily_rewards":
                 self.adb.tap(*pos)
         watched = self._sit_through_ad()
         if watched:
             self._event("video_watched", f"ad closed after {watched:.0f} s")
-            if self._wait_template("title_daily_rewards"):
+            self._wait_template("title_daily_rewards")
+        self._close_daily_rewards()
+
+    def _close_daily_rewards(self):
+        """Close the chest dialog, then Daily Rewards. The window's big X shows through
+        behind the dialog (btn_close matches it) but does nothing while the dialog is open."""
+        for _ in range(5):
+            screen = self.adb.current_screen()
+            if screen is None:
+                return
+            dialog = self.vision.find_template(screen, "btn_dialog_close", threshold=0.85)
+            if dialog:
+                self.adb.tap(*dialog)
+            elif self.vision.find_template(screen, "title_daily_rewards", threshold=0.85):
                 self.adb.tap(*POPUP_CLOSE_COORDS)
-                self._sleep(1)
+            else:
+                return
+            self._sleep(1)
 
     def _sit_through_ad(self):
         """Wait for the ad, then get back to the game. A store, browser or launcher in
