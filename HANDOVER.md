@@ -163,10 +163,37 @@ Ana döngü (`RR2Bot.loop`), her turda:
   - 33 of the 50 false alarms are in b012 (desert), mostly red rocks and blue-hooded archers taken for treasures. A few
     false alarms look like real treasures missing from the labels (`20261218_165645_b014` 0015.5,
     `20261129_135701_b007` 0015.6, `20261218_164440_b012` 0044.1); the labels and the scores above were left as is.
-  - Not good enough to label on its own; usable for suggestions. Only 132 of the empty training frames were used: add
-    the rest as negatives, label more matches, then retrain. Keep the three bases out of training.
+  - Not good enough on its own; replaced by the second round below. Keep the three bases out of training.
   - Weights: `dataset/runs/first/weights/last.pt` (gitignored). Training dependencies are declared inside the two
     scripts (`uv run tools/...`), never in `pyproject.toml`.
+- **Second round (2026-12-24/25, Colab T4, 100 epochs each, same three held-out bases):** 75 more matches labeled by
+  Claude and checked, all empty frames used: 2,114 training frames, 555 with marks (497 treasures, 625 beams, 70 sparks).
+  Four held-out labels were corrected first, so model 1 was scored again. 418 held-out frames, confidence 0.3; "spots" =
+  places to walk to (treasure or beam foot, within 80 px); time per frame = PyTorch on the i5-12450H:
+
+  | Model | Treasures | False | Beams | False | Spots | False | Empty frames with a false alarm | Time |
+  |---|---|---|---|---|---|---|---|---|
+  | first (26n, 960) | 22/49 | 22 | 38/51 | 25 | 40/65 | 46 | 29/358 | 62 ms |
+  | `n960` (26n, 960) | 24/49 | 2 | 36/51 | 14 | 41/65 | 13 | 7/358 | 60 ms |
+  | **`s960`** (26s, 960) | 27/49 | 3 | 43/51 | 12 | 46/65 | 13 | 7/358 | 153 ms |
+  | `s1280` (26s, 1280) | 30/49 | 4 | 43/51 | 22 | 48/65 | 22 | 13/358 | 312 ms |
+
+  - **Use `s960`**: `s1280` finds two more spots but has more false beams and is twice as slow. `n960` is the fallback if
+    the bot cannot afford the time. Three models were compared on these bases, so the winner's score is slightly optimistic.
+  - Foot error median 7-8 px (first model 15). Sparks still 0/20 at 0.3 (70 examples): do not rely on them.
+  - What `s960` misses: mostly treasures still inside the building's explosion, or covered by HUD buttons, cards and units.
+    False alarms: purple aura and swirl glow, light rays on sand cracks. Some "false" ones look like real unlabeled ones
+    (`20261129_095618_b007` 0022.0, `20261218_165645_b014` 0015.5, `20261218_164440_b012` 0044.1 beam); left as is.
+  - Weights: `dataset/colab/models/{n960,s960,s1280}.pt` (gitignored; evaluate `s1280` with `--imgsz 1280`).
+- **Training on Colab** (scripts in `dataset/colab/`, local only; `uvx --from google-colab-cli colab ...`, user signs in):
+  `colab new -s rr2 --gpu T4`, then `colab exec -s rr2 --timeout 0 -f dataset/colab/kernel.py` in the background (waits for
+  the data, then trains, which keeps the session alive), then in the CLI's Python (`uvx --from google-colab-cli python`)
+  `push.py treasure_train.zip train_colab.py` and `watch.py <model>`. When done: `colab stop -s rr2`, check `colab usage`.
+  - An idle session is reclaimed within minutes and its disk is lost: start `kernel.py` before uploading. Large single
+    uploads fail (SSL); 2 MB parts in 4 threads take ~9 min for 390 MB.
+  - One GPU session at a time; L4 and A100 were refused while the T4 was open. T4 is 1.32 units/h; per epoch 60 s (`n960`),
+    90 s (`s960`), 165 s (`s1280`). Results stay on the Colab disk until `watch.py` fetches them, so keep the PC on.
+  - Git Bash: set `MSYS_NO_PATHCONV=1`, `PYTHONUTF8=1`.
 
 ## 6. Açık işler
 

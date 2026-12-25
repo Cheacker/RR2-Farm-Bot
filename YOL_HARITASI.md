@@ -290,8 +290,10 @@ treasures found and false alarms per frame. Beam: pixel error of the predicted f
 2. Label with the new format. Target: 15+ different bases, ~300 treasures, ~150 beam lines.
 3. Quick check: crop classifier on CPU (minutes). Done 2026-12-24.
 4. Full-frame detector training. First model trained on the CPU 2026-12-24 (3.3 h, no Colab needed); results in
-   `HANDOVER.md` 5b. Next: more negatives and more labeled matches, then a second model.
-5. Bot: temporal fusion, minimap, PathFollower detour.
+   `HANDOVER.md` 5b. Second round on Colab done 2026-12-25: `s960` chosen (46/65 spots, false alarm in 7 of 358
+   empty frames).
+5. Next: measure `s960` next to the running game (export to speed it up if needed), then the bot part: temporal
+   fusion, minimap, PathFollower detour.
 
 **Why not learn from video alone (no labels):** self-supervised learning from raw video would need far more
 footage and compute and still would not know which blobs are "treasure". Weak signals we already have are used
