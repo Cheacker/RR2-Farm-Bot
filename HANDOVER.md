@@ -85,6 +85,11 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
 
 ## 5. Tuzaklar (geçmişten öğrenilenler)
 
+- **Capture pace (2026-12-25):** `current_screen()` takes raw `adb exec-out screencap` (~0.5 s; PNG only after failures).
+  Outside treasure matches two captures stay `CAPTURE_PACE` (1.2 s) apart: miss counters and menu animations were tuned on
+  the slow PNG capture. The treasure match sets `adb.capture_pace = 0`.
+- **Chamber of Fortune hang (2026-11-22, 2026-12-25):** `_chest_taps` was not reset by the restart, so one miscounted chest
+  made every following match hang 90 s. It is reset now, and with 4+ chests closed after "3 taps" one more is opened.
 - **`adb kill-server` kullanma.** LDPlayer açılırken ADB sunucusunu sıfırlamak çalışacak bağlantıyı bozuyordu
   (bkz. commit af3ff2d). Yalnızca `adb connect` yoklaması.
 - **Kör emülatör (2026-11-22):** LDPlayer yeniden başladıktan hemen sonra ADB bağlı görünürken her `screencap`

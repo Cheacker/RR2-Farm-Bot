@@ -6,6 +6,8 @@
   Legendary Magic Chest is ready it plays the video, closes it and goes on.
 - The bot gets out of more kinds of video ads: close and skip buttons in any corner or in words, and the back key when an
   ad shows no way out or opens the store.
+- The bot sees the screen about twice as fast, so it reacts sooner.
+- Fixed: after one missed chest tap in the Chamber of Fortune the bot hung there after every match and restarted the game.
 - When your hero dies and the game offers a revive token, the bot retreats at once instead of waiting out the match.
 - Treasure mode waits for the Favorites list to load instead of deciding that nobody can be attacked.
 
