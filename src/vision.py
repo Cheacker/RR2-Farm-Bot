@@ -17,6 +17,7 @@ SILENT_ON_MISS = {
     "popup_break_time", "popup_update", "title_shop", "text_downloading",
     "title_not_enough_food", "icon_king_progress", "text_hidden_treasures", "icon_result_gold",
     "title_community", "card_leaderboard", "title_favorites",
+    "title_daily_rewards", "btn_extra_chest", "btn_extra_chest_wait", "btn_free_chest",
 }
 
 # Pass region=FULL to force a whole-screen search (e.g. the _find_state fallback).
@@ -73,6 +74,11 @@ DEFAULT_REGIONS = {
     "icon_king_progress":    (420, 8, 1200, 60),     # top progress bar, moves right
     "text_hidden_treasures": (850, 350, 1300, 700),
     "icon_result_gold":      (820, 480, 960, 600),
+    # Free chest for a video (2026-12-25): HOME gift box → Daily Rewards → dialog
+    "title_daily_rewards":   (560, 20, 1050, 150),
+    "btn_extra_chest":       (940, 740, 1290, 890),
+    "btn_extra_chest_wait":  (940, 740, 1290, 890),   # gray, counting down
+    "btn_free_chest":        (860, 490, 1290, 650),
     # btn_play_update lives in the Play Store, whose layout we don't control: full screen.
 }
 

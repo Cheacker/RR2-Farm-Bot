@@ -49,12 +49,28 @@ Ana döngü (`RR2Bot.loop`), her turda:
 | I am the KING! | `btn_king_claim` | Shown after ~2 min of idling (not when another device logs in — user, 2026-11-23). Interrupt: claim at once |
 | Oyun ön planda değil | `focused_package()` | HOME'da 10 kaçırmada bir; Play Store ise güncelleme akışı, değilse oyunu yeniden başlat |
 
+### Free chest video (2026-12-25, all modes)
+
+`handle_home` calls `_watch_video` every `VIDEO_EVERY` (32 min, user's choice; also right after a start), before a match.
+Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` → `btn_free_chest` → ad → Daily Rewards → X.
+
+- **The chest's own cooldown was 1h 59m** after a watched video, so most 32-minute looks find it gray
+  (`btn_extra_chest_wait`) and just close the window. The yellow template scores 0.86 on the gray button: keep 0.93.
+- The TV icon on GET FREE CHEST showed 0/30 before and after a lost video; probably a daily limit, not confirmed.
+- The ad is a separate window of the game package (`...unity3d.ads...FullScreenWebViewDisplay`); the game itself is
+  `RRActivity`. `focused_window()` tells them apart. Other ad networks have not been seen yet.
+- Android's back key does nothing inside the ad, but closes the Play Store page the ad opens by itself.
+- `ads.find_exit` looks for a drawn X or skip (>|) icon in both top corners. Some ads need skip first, then X. Ads took
+  25 s to about 2.5 min; after `VIDEO_MAX` (240 s) the game is restarted and that chest is lost until the next look.
+- Closing late loses the chest: when an ad stayed open for minutes, the game reconnected and gave no reward.
+
 ## 4. Kayıtlar
 
 - `logs/bot_*.log`: konsolun zaman damgalı kopyası (`_TeeLog`), son 30 dosya tutulur.
 - `logs/events.csv`: `time, kind, state, match, detail`. Türler: `bot_start, game_restart, ldplayer_restart,
   break_time, forced_update, update_installed, update_failed, shop_closed, hero_died, play_store_in_front,
-  king_claim, startup_failed, opponent_unattackable, food_collected, food_shop, food_shop_failed, food_empty`. Her `_restart_game(reason)` bir satır yazar.
+  king_claim, startup_failed, opponent_unattackable, food_collected, food_shop, food_shop_failed, food_empty,
+  video_watched, video_failed`. Her `_restart_game(reason)` bir satır yazar.
 - `logs/matches.csv`: `time, match, loop_s, outcome, gold, pearls, trophy_filter`. `outcome`: `finished` /
   `hero_died` / `unknown`.
 - `session_log.txt`: her koşuda sıfırlanan saatlik özet (maç, ortalama döngü, inci, screencap ms, olay sayısı).

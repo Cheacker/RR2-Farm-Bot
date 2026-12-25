@@ -7,6 +7,7 @@ import argparse
 import subprocess
 import cv2
 import numpy as np
+import ads
 from controller import ADBController
 from vision import VisionInterpreter, FULL
 from player_db import PlayerDB
@@ -27,6 +28,9 @@ TREASURES_CSV  = os.path.join(LOG_DIR, "treasures.csv") # treasure mode: one row
 TREASURE_SHOTS = os.path.join(LOG_DIR, "treasure_results")  # result screens (catalog material)
 TREASURE_FRAMES = os.path.join(LOG_DIR, "treasure_frames")  # every in-match frame (training data)
 HEARTBEAT_EVERY = 2  # seconds between heartbeat writes
+VIDEO_EVERY     = 32 * 60  # seconds between two free chests for a video
+VIDEO_MIN       = 20       # the exit icon of an ad is not touched before this many seconds
+VIDEO_MAX       = 240      # an ad that can't be closed by then: restart the game
 KEEP_RUN_LOGS   = 30 # bot_*.log files kept in logs/
 
 CAPTURED_INACTIVES_DIR = os.path.join(ROOT_DIR, "captured_inactives")
@@ -115,6 +119,7 @@ GREEN_BACK_COORDS  = (1430, 85)    # back out of attack prep / loading screen
 COMMUNITY_BTN_COORDS = (1535, 505)  # HOME, 2nd button from the top right (two smiling faces)
 CARD_OPEN_Y          = 790          # OPEN button under each Community card
 PAGE_NEXT_COORDS     = (1545, 520)  # right arrow: Leaderboard → Favorite Players
+GIFT_COORDS          = (1548, 292)  # HOME, gift box on the right → Daily Rewards
 SCROLL_CONFIRM_COORDS = (896, 785) # ranked-list confirm after scroll — on the
                                    # attack-prep screen this is "New Opponent",
                                    # so never tap it without confirming the screen
@@ -218,6 +223,7 @@ class RR2Bot:
         self._scroll_attempts    = 0
         self._last_interrupt_check = 0
         self._last_food_shop     = 0
+        self._last_video         = 0      # time of the last free-chest video
         self._match_outcome      = None  # "continue" / "retreat" / ... written to matches.csv
         self._hour_capture_count = 0
         self._hour_capture_secs  = 0.0
@@ -667,6 +673,10 @@ class RR2Bot:
                     self._storage_full = True
                     self._event("storage_full", f"{gold:,}, melting from now on")
                 self._pearl_last = pearl
+            if time.time() - self._last_video >= VIDEO_EVERY:
+                self._last_video = time.time()
+                self._watch_video()
+                return
             if self._match_count % 3 == 0:
                 print(f"[HOME] Match #{self._match_count} — collecting all resources...")
                 self.adb.tap(*COLLECT_ALL_RESOURCES)
@@ -756,6 +766,80 @@ class RR2Bot:
                     print("[HOME] btn_big_collect found, tapping...")
                     self.adb.tap(btn_big_collect[0], btn_big_collect[1])
                     time.sleep(1)
+
+    # ── Free chest for a video (all modes, every VIDEO_EVERY seconds) ─────────
+    def _wait_template(self, name, seconds=8, threshold=0.85):
+        end = time.time() + seconds
+        while self.running and time.time() < end:
+            self._sleep(0.3)
+            screen = self.adb.current_screen()
+            pos = self.vision.find_template(screen, name, threshold=threshold) if screen is not None else None
+            if pos:
+                return pos
+        return None
+
+    def _watch_video(self):
+        """HOME gift box → Daily Rewards → FREE EXTRA CHEST → GET FREE CHEST → ad → close it.
+        Leaves the game on whatever screen follows; HOME closes what is left open."""
+        print("[VIDEO] Opening the gift box...")
+        self.adb.tap(*GIFT_COORDS)
+        for name in ("title_daily_rewards", "btn_extra_chest", "btn_free_chest"):
+            # the gray, counting-down chest button scores 0.86 on the yellow one
+            pos = self._wait_template(name, threshold=0.93 if name == "btn_extra_chest" else 0.85)
+            if name == "btn_extra_chest" and not pos:
+                screen = self.adb.current_screen()
+                if screen is not None and self.vision.find_template(screen, "btn_extra_chest_wait", threshold=0.95):
+                    print("[VIDEO] The free chest is not ready yet")
+                    self.adb.tap(*POPUP_CLOSE_COORDS)
+                    self._sleep(1)
+                    return
+            if not pos:
+                self._save_debug_screen(f"video_{name}")
+                self._event("video_failed", f"{name} not found")
+                return
+            if name != "title_daily_rewards":
+                self.adb.tap(*pos)
+        watched = self._sit_through_ad()
+        if watched:
+            self._event("video_watched", f"ad closed after {watched:.0f} s")
+            if self._wait_template("title_daily_rewards"):
+                self.adb.tap(*POPUP_CLOSE_COORDS)
+                self._sleep(1)
+
+    def _sit_through_ad(self):
+        """Wait for the ad, then get back to the game: Android's back key for a store or
+        browser it opened, its own close/skip icon otherwise. Returns seconds, or None."""
+        start, seen = time.time(), False
+        while self.running and time.time() - start < VIDEO_MAX:
+            self._sleep(1)
+            window = self.adb.focused_window() or ""
+            waited = time.time() - start
+            if window.endswith("RRActivity"):
+                if seen:
+                    return waited
+                if waited > 20:
+                    self._save_debug_screen("video_no_ad")
+                    self._event("video_failed", "no ad started")
+                    return None
+                continue
+            if not window:
+                continue
+            seen = True
+            if not window.startswith(RR2_PACKAGE):
+                print(f"[VIDEO] {window.split('/')[0]} opened by the ad, going back")
+                self.adb.keyevent(4)
+                continue
+            if waited < VIDEO_MIN:
+                continue
+            screen = self.adb.current_screen()
+            icon = ads.find_exit(screen) if screen is not None else None
+            if icon:
+                kind, x, y, score = icon
+                print(f"[VIDEO] {kind} icon at ({x}, {y}), score {score}, after {waited:.0f} s")
+                self.adb.tap(x, y)
+        self._event("video_failed", f"ad still open after {VIDEO_MAX} s")
+        self._restart_game("video ad could not be closed")
+        return None
 
     # ── Helper: identify the actual screen from its anchor template(s) ───────
     def _find_state(self, screen):
