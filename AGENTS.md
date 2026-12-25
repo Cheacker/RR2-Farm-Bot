@@ -34,7 +34,7 @@ Options: `--port 5555`, `--ld-index 0`, `--ldconsole`, `--trophy-filter 600` (40
 ## Environment
 
 - LDPlayer: `D:\LDPlayer\LDPlayer9\ldconsole.exe`, ADB `127.0.0.1:5555` (`emulator-5554` also shows up briefly).
-- Game package `com.flaregames.rrtournament`, version 12.9.0 (2026-11-21). Device language `en-US` only.
+- Game package `com.flaregames.rrtournament`, version 12.11.0 (2026-12-25; templates made on 12.9.0). Device language `en-US` only.
 - Resolution fixed at 1600x900: every template and coordinate assumes it.
 - Python via `uv` (old `venv/` still around).
 

@@ -42,7 +42,7 @@ Ana döngü (`RR2Bot.loop`), her turda:
 | Zorunlu güncelleme | `popup_update` | "Download now!" → Play Store'da `btn_play_update` → sürüm değişene kadar (≤10 dk) bekle → Play Store'u kapat → oyunu aç |
 | Asset indirme | `text_downloading` | 5 sn bekle, HOME kaçırma sayaçlarını sıfırla |
 | Shop | `title_shop` | X (1520,88). Durum HOME'a çekilir (IN_GAME hariç) |
-| Kahraman öldü | `btn_retreat` | IN_GAME'de RETREAT. Asla RESURRECT (36 elmas) |
+| Kahraman öldü | `btn_retreat` | IN_GAME'de RETREAT. Asla RESURRECT (36 elmas). With revive tokens the dialog (USE TOKEN / RETREAT) is narrower, so the search region starts at x 780 (2026-12-25) |
 | Açılış teklifleri | `btn_close` | HOME kaçırmalarında X |
 | Lig sonucu | `btn_collect_league` | HOME'da her kaçırmada |
 | Not enough Food? | `title_not_enough_food` | Farm COLLECT (`btn_big_collect`) → else (WATCH VIDEO variant, farms empty) Shop food purchase with tokens (`btn_video` → `SHOP_COORDS` → `btn_food`, at most every 30 min; **unverified live**) → else X and wait 20 min. Then `_find_state` resync |
@@ -88,7 +88,7 @@ Ana döngü (`RR2Bot.loop`), her turda:
 - **OCR'a geçiş denendi, kırılgan çıktı** (`wip/ocr-regions` dalı): `"UP" in text`, `"BACK" in text` gibi gevşek
   eşleşmeler. Şablonlar 12.9.0'da 0.93–1.00 tutuyor; tespit için şablon tercih et.
 - **Git Bash'te `adb` yolları:** `MSYS_NO_PATHCONV=1` olmadan `/sdcard/...` bozulur.
-- **ADB maliyetleri:** `screencap -p` ~1.2 sn, `input tap` ~234 ms. Hızlandırma Faz 2 (scrcpy).
+- **ADB maliyetleri:** `screencap -p` ~1.2 sn (raw `adb exec-out screencap`: ~0.45 s in a match, not in the bot yet, §5b), `input tap` ~234 ms. Hızlandırma Faz 2 (scrcpy).
 - **Supervisor heartbeat okuması** bot dosyayı değiştirirken anlık başarısız olabilir; tek hata öldürme sebebi değil.
 - `_connect()` 127.0.0.1:5555 bağlanmadan `emulator-5554`'e düşebilir; aynı LDPlayer örneği, sorun değil.
 
@@ -195,6 +195,26 @@ Ana döngü (`RR2Bot.loop`), her turda:
   - What `s960` misses: mostly treasures still inside the building's explosion, or covered by HUD buttons, cards and units.
     False alarms: purple aura and swirl glow, light rays on sand cracks.
   - Weights: `dataset/colab/models/{n960,s960,s1280}.pt` (gitignored; evaluate `s1280` with `--imgsz 1280`).
+- **Speed test (2026-12-25, i5-12450H + Intel UHD, 12 real matches, 2 per setup, medians):** models exported to OpenVINO
+  (fixed 960x544 input, FP32); same scores as PyTorch on the held-out set (`s960` 197/263 spots, `n960` 174/263, both on CPU
+  and GPU). The bot played normally; the model ran on every frame in its own thread.
+
+  | Capture | Model | Model time, game closed | Model time, in a match | Time between frames | Game FPS (two matches) |
+  |---|---|---|---|---|---|
+  | `screencap -p` (now) | - | - | - | 1.30 s | 49, 54 |
+  | raw `exec-out` | - | - | - | 0.65 s | 44, 42 |
+  | raw `exec-out` | `n960` GPU | 20 ms | 46 ms | 0.66 s | 52, 47 |
+  | raw `exec-out` | **`s960` GPU** | 43-50 ms | 76 ms | 0.66 s | 51, 50 |
+  | raw `exec-out` | `n960` CPU | 37-41 ms | 112 ms | 0.66 s | 45, 46 |
+  | raw `exec-out` | `s960` CPU | 109-169 ms | 244 ms | 0.61 s | 43, 50 |
+
+  - **Use `s960` on the integrated GPU, CPU as fallback.** The model never limits the frame rate; capture does. From the
+    start of a capture to the result: ~0.55 s. FPS differences are within match-to-match noise.
+  - Capture: the slow part of `device.shell("screencap")` is adbutils' shell transfer (raw 1.37 s), not the capture.
+    `adb exec-out screencap` = 16-byte header + RGBA, pixel-identical to the PNG.
+  - At ~0.6 s per frame `PathFollower.step` must stay at ~1.3 s, or "stalled" triggers too early (the test did this).
+  - Equal false alarms (~40 wrong spots): `s960` at 0.4 finds 188/263, `n960` at 0.3 finds 174/263.
+  - Scripts in `dataset/speed/` (local only): `export.py`, `idle.py`, `match_test.py <rounds>` (starts on a running emulator).
 - **Training on Colab** (scripts in `dataset/colab/`, local only; `uvx --from google-colab-cli colab ...`, user signs in):
   `colab new -s rr2 --gpu T4`, then `colab exec -s rr2 --timeout 0 -f dataset/colab/kernel.py` in the background (waits for
   the data, then trains, which keeps the session alive), then in the CLI's Python (`uvx --from google-colab-cli python`)

@@ -14,7 +14,7 @@ test etmek zorunda kalmaması. Bu sağlandıktan sonra: açılıp kapatılabilen
 | İşlem | Süre | Not |
 |---|---|---|
 | `screencap -p` (botun şu anki yolu) | **~1.2 sn / kare** | Cihazda PNG kodlama + aktarım |
-| `screencap` ham (RGBA, `-p`'siz) | ~0.5 sn / kare | Kolay ara adım |
+| `adb exec-out screencap` ham (RGBA) | ~0.35 sn boşta, ~0.45 sn maçta | Kolay ara adım; ölçüldü 2026-12-25 |
 | `input tap` (tek ADB çağrısı) | **~234 ms / dokunuş** | Her çağrı cihazda bir Java süreci açıyor |
 | 5 `input tap` tek shell'de | ~976 ms | Toplu göndermek kurtarmıyor |
 | `sendevent` ile dokunuş | ~359 ms | Daha hızlı değil; üstelik dokunuşu kaydırma gibi algıladı |
@@ -292,11 +292,11 @@ treasures found and false alarms per frame. Beam: pixel error of the predicted f
 4. Full-frame detector training. First model trained on the CPU 2026-12-24 (3.3 h, no Colab needed); results in
    `HANDOVER.md` 5b. Second round on Colab done 2026-12-25: `s960` chosen. The held-out set is
    fully labeled since 2026-12-25 (1,278 frames): 197/263 spots, false alarm in 33 of 1,074 empty frames.
-5. Next: speed test. Export `s960` to OpenVINO, check that it finds the same things, time it on an idle PC and next to
-   a running match (emulator and model share the CPU). `n960` is the fallback.
-6. Label the remaining 3,283 frames of the training bases with `s960` suggestions, then a third training on Colab. The
+5. Speed test done 2026-12-25 (`HANDOVER.md` 5b): `s960` with OpenVINO on the integrated GPU, 76 ms in a match, no
+   visible FPS loss. Raw `exec-out` capture gives a frame every ~0.65 s instead of 1.3 s.
+6. Next: label the remaining 3,283 frames of the training bases with `s960` suggestions, then a third training on Colab. The
    three held-out bases stay out.
-7. Bot part: temporal fusion, minimap, PathFollower detour.
+7. Bot part: raw capture in `controller.py` (helps farming too), then temporal fusion, minimap, PathFollower detour.
 
 **Why not learn from video alone (no labels):** self-supervised learning from raw video would need far more
 footage and compute and still would not know which blobs are "treasure". Weak signals we already have are used
