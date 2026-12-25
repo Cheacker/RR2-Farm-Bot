@@ -168,22 +168,32 @@ Ana döngü (`RR2Bot.loop`), her turda:
     scripts (`uv run tools/...`), never in `pyproject.toml`.
 - **Second round (2026-12-24/25, Colab T4, 100 epochs each, same three held-out bases):** 75 more matches labeled by
   Claude and checked, all empty frames used: 2,114 training frames, 555 with marks (497 treasures, 625 beams, 70 sparks).
-  Four held-out labels were corrected first, so model 1 was scored again. 418 held-out frames, confidence 0.3; "spots" =
-  places to walk to (treasure or beam foot, within 80 px); time per frame = PyTorch on the i5-12450H:
+  Time per frame = PyTorch on the i5-12450H, idle PC.
+- **Full held-out set (2026-12-25):** all frames of the three bases are now labeled: 1,278 frames (11 skipped), 1,074 of
+  them empty, 191 treasures, 199 beams, 23 sparks. Confidence 0.3; "spots" = places to walk to (treasure or beam foot,
+  within 80 px). Earlier scores on 418 of these frames are not comparable (`s960` had 46/65 spots there).
 
-  | Model | Treasures | False | Beams | False | Spots | False | Empty frames with a false alarm | Time |
-  |---|---|---|---|---|---|---|---|---|
-  | first (26n, 960) | 22/49 | 22 | 38/51 | 25 | 40/65 | 46 | 29/358 | 62 ms |
-  | `n960` (26n, 960) | 24/49 | 2 | 36/51 | 14 | 41/65 | 13 | 7/358 | 60 ms |
-  | **`s960`** (26s, 960) | 27/49 | 3 | 43/51 | 12 | 46/65 | 13 | 7/358 | 153 ms |
-  | `s1280` (26s, 1280) | 30/49 | 4 | 43/51 | 22 | 48/65 | 22 | 13/358 | 312 ms |
+  | Model | Treasures | False | Clear ones | Beams | False | Spots | False | Empty frames with a false alarm | Time |
+  |---|---|---|---|---|---|---|---|---|---|
+  | first (26n, 960) | 111/191 | 71 | 89/119 | 148/199 | 143 | 176/263 | 192 | 121/1074 | 62 ms |
+  | `n960` (26n, 960) | 118/191 | 3 | 88/119 | 147/199 | 55 | 174/263 | 40 | 19/1074 | 60 ms |
+  | **`s960`** (26s, 960) | 127/191 | 12 | 97/119 | 165/199 | 71 | 197/263 | 60 | 33/1074 | 153 ms |
+  | `s1280` (26s, 1280) | 130/191 | 16 | 96/119 | 167/199 | 89 | 201/263 | 79 | 43/1074 | 312 ms |
 
-  - **Use `s960`**: `s1280` finds two more spots but has more false beams and is twice as slow. `n960` is the fallback if
-    the bot cannot afford the time. Three models were compared on these bases, so the winner's score is slightly optimistic.
-  - Foot error median 7-8 px (first model 15). Sparks still 0/20 at 0.3 (70 examples): do not rely on them.
+  - **Use `s960`**: `s1280` finds four more spots but has more false alarms and is twice as slow. `n960` is the fallback
+    if the bot cannot afford the time: fewer false alarms, 23 fewer spots. Three models were compared on these bases, so
+    the winner's score is slightly optimistic.
+  - How the 861 new frames were labeled: first without any model output (118 treasures, 135 beams), then the places only
+    a model had marked were checked by eye, which added 22 treasures and 11 beams. `s960` hints were used for the
+    additions; `n960` and `s1280` showed no further missed treasure there. The same check on the
+    417 older frames added 2 treasures with their beams; a few faint, doubtful light rays were left unmarked. On the labels before the additions the order is the same
+    (spots 160 / 172 / 178 of 241 for `n960` / `s960` / `s1280`).
+  - Time per frame depends on the PC's load: the same runs took 150 / 431 / 916 ms on a busy or throttled PC.
+  - Scoring again: `test_preds.py <dir>` caches all models' detections (~30 min), `test_score.py <dir>` scores them in
+    seconds (both in `dataset/colab/`, local only, run from the repo root with Ultralytics installed).
+  - Foot error median 7-8 px (first model 15). Sparks 0/23 at 0.3 (70 examples): do not rely on them.
   - What `s960` misses: mostly treasures still inside the building's explosion, or covered by HUD buttons, cards and units.
-    False alarms: purple aura and swirl glow, light rays on sand cracks. Some "false" ones look like real unlabeled ones
-    (`20261129_095618_b007` 0022.0, `20261218_165645_b014` 0015.5, `20261218_164440_b012` 0044.1 beam); left as is.
+    False alarms: purple aura and swirl glow, light rays on sand cracks.
   - Weights: `dataset/colab/models/{n960,s960,s1280}.pt` (gitignored; evaluate `s1280` with `--imgsz 1280`).
 - **Training on Colab** (scripts in `dataset/colab/`, local only; `uvx --from google-colab-cli colab ...`, user signs in):
   `colab new -s rr2 --gpu T4`, then `colab exec -s rr2 --timeout 0 -f dataset/colab/kernel.py` in the background (waits for
