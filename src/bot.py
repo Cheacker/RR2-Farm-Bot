@@ -3,6 +3,7 @@ import os
 import sys
 import csv
 import glob
+import shutil
 import argparse
 import subprocess
 import cv2
@@ -31,6 +32,8 @@ HEARTBEAT_EVERY = 2  # seconds between heartbeat writes
 VIDEO_EVERY     = 32 * 60  # seconds between two free chests for a video
 VIDEO_MIN       = 20       # the exit icon of an ad is not touched before this many seconds
 VIDEO_MAX       = 240      # an ad that can't be closed by then: restart the game
+AD_FRAMES       = os.path.join(LOG_DIR, "ads")   # a frame every 5 s of the last KEEP_ADS ads
+KEEP_ADS        = 15
 KEEP_RUN_LOGS   = 30 # bot_*.log files kept in logs/
 
 CAPTURED_INACTIVES_DIR = os.path.join(ROOT_DIR, "captured_inactives")
@@ -807,37 +810,59 @@ class RR2Bot:
                 self._sleep(1)
 
     def _sit_through_ad(self):
-        """Wait for the ad, then get back to the game: Android's back key for a store or
-        browser it opened, its own close/skip icon otherwise. Returns seconds, or None."""
-        start, seen = time.time(), False
+        """Wait for the ad, then get back to the game. A store, browser or launcher in
+        front: Android's back key, then the game is brought to the front. In the ad
+        itself ads.AdExit decides. Returns seconds, or None."""
+        start, seen, in_game, away, last_shot = time.time(), False, 0, 0, 0
+        leave = ads.AdExit()
+        shots = os.path.join(AD_FRAMES, time.strftime("%Y%m%d_%H%M%S"))
+        for old in sorted(glob.glob(os.path.join(AD_FRAMES, "*")))[:-(KEEP_ADS - 1)]:
+            shutil.rmtree(old, ignore_errors=True)
         while self.running and time.time() - start < VIDEO_MAX:
             self._sleep(1)
             window = self.adb.focused_window() or ""
             waited = time.time() - start
             if window.endswith("RRActivity"):
-                if seen:
+                in_game += 1
+                if seen and in_game >= 2:     # not just the moment between two ad windows
                     return waited
-                if waited > 20:
+                if not seen and waited > 20:
                     self._save_debug_screen("video_no_ad")
                     self._event("video_failed", "no ad started")
                     return None
                 continue
+            in_game = 0
             if not window:
                 continue
             seen = True
             if not window.startswith(RR2_PACKAGE):
-                print(f"[VIDEO] {window.split('/')[0]} opened by the ad, going back")
-                self.adb.keyevent(4)
+                away += 1
+                if away % 4:
+                    print(f"[VIDEO] {window.split('/')[0]} is in front, going back")
+                    self.adb.keyevent(4)
+                else:       # back doesn't help, e.g. on the Android home screen
+                    print("[VIDEO] Back doesn't help, bringing the game to the front")
+                    self.adb.bring_to_front(RR2_PACKAGE)
                 continue
+            away = 0
+            screen = self.adb.current_screen()
+            if screen is None:
+                continue
+            if waited - last_shot >= 5:       # material for icons the bot doesn't know yet
+                last_shot = waited
+                os.makedirs(shots, exist_ok=True)
+                cv2.imwrite(os.path.join(shots, f"{waited:03.0f}.jpg"), screen)
             if waited < VIDEO_MIN:
                 continue
-            screen = self.adb.current_screen()
-            icon = ads.find_exit(screen) if screen is not None else None
-            if icon:
-                kind, x, y, score = icon
-                print(f"[VIDEO] {kind} icon at ({x}, {y}), score {score}, after {waited:.0f} s")
+            action = leave.next(screen, waited)
+            if action and action[0] == "tap":
+                _, x, y, why = action
+                print(f"[VIDEO] {why} at ({x}, {y}), after {waited:.0f} s")
                 self.adb.tap(x, y)
-        self._event("video_failed", f"ad still open after {VIDEO_MAX} s")
+            elif action and self.adb.focused_window() == window:    # never press back in the game itself
+                print(f"[VIDEO] {action[1]}, pressing back after {waited:.0f} s")
+                self.adb.keyevent(4)
+        self._event("video_failed", f"ad still open after {VIDEO_MAX} s, frames in {os.path.basename(shots)}")
         self._restart_game("video ad could not be closed")
         return None
 

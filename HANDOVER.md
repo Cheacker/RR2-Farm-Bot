@@ -60,8 +60,15 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
 - The ad is a separate window of the game package (`...unity3d.ads...FullScreenWebViewDisplay`); the game itself is
   `RRActivity`. `focused_window()` tells them apart. Other ad networks have not been seen yet.
 - Android's back key does nothing inside the ad, but closes the Play Store page the ad opens by itself.
-- `ads.find_exit` looks for a drawn X or skip (>|) icon in both top corners. Some ads need skip first, then X. Ads took
-  25 s to about 2.5 min; after `VIDEO_MAX` (240 s) the game is restarted and that chest is lost until the next look.
+- `ads.AdExit.next()` decides, once per second from `VIDEO_MIN` (20 s): X / skip (>|) icon in both top corners, from 45 s
+  also in the bottom corners → written button by OCR (whole line "skip ad", "close", "no thanks"...) → Android back, from
+  30 s when an install button is visible, else from 60 s, every ~10 s. Install buttons are never tapped. A spot tapped
+  3 times without effect rests for 20 s.
+- Another app in front (store, browser, launcher): back; every 4th time `bring_to_front` instead, because back does
+  nothing on the Android home screen. Back is never pressed when the game's own window is in front.
+- Some ads need skip first, then X. Ads took 25 s to about 2.5 min; after `VIDEO_MAX` (240 s) the game is restarted and
+  that chest is lost until the next look. The one ad that never closed (Hero Wars) showed no X on its last frame.
+- **New ad that doesn't close:** its frames (every ~5 s, last 15 ads) are in `logs/ads/<time>/`; add its icon or text there.
 - Closing late loses the chest: when an ad stayed open for minutes, the game reconnected and gave no reward.
 
 ## 4. Kayıtlar
