@@ -234,6 +234,7 @@ class RR2Bot:
         self._fav_scrolls        = 0
         self._fav_seen           = set()
         self._fav_last_view      = None
+        self._fav_empty          = 0      # looks at a Favorites list without any row
         self._fav_best           = None
         self._fav_force          = None
         self._fav_scrolls_done   = 4   # swipes needed to get back to the top
@@ -1396,8 +1397,13 @@ class RR2Bot:
         self._anchor_miss_streak = 0
         self._nav_miss = 0
         rows = []
-        for x, y in sorted(self.vision.find_multiple_templates(screen, "btn_fav_attack", threshold=0.80),
-                           key=lambda p: p[1]):
+        buttons = self.vision.find_multiple_templates(screen, "btn_fav_attack", threshold=0.80)
+        if not buttons and self._fav_empty < 10:
+            self._fav_empty += 1    # the title shows before the rows have loaded: look again
+            time.sleep(1)
+            return
+        self._fav_empty = 0
+        for x, y in sorted(buttons, key=lambda p: p[1]):
             if y < 215 or y > 845:
                 continue      # row cut off by the list frame
             sat = cv2.cvtColor(screen[y - 30:y + 30, x - 35:x + 35], cv2.COLOR_BGR2HSV)[:, :, 1].mean()

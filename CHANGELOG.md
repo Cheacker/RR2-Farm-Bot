@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.4.1
+
+- When your hero dies and the game offers a revive token, the bot retreats at once instead of waiting out the match.
+- Treasure mode waits for the Favorites list to load instead of deciding that nobody can be attacked.
+
 ## 0.4.0
 
 - New look: redesigned layout, buttons, cards and drop-downs, and its own icon.
