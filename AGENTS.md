@@ -23,7 +23,8 @@ uv run python tools/treasure_label.py                            # mark treasure
 uv run python tools/treasure_grid.py                             # review labeled frames 16 per page
 uv run python tools/treasure_dataset.py                          # crops from the marks -> dataset/treasure/
 uv run tools/treasure_classify.py                                # quick crop classifier check (CPU, ~11 min)
-uv run tools/treasure_yolo.py prepare | train | eval             # full-frame detector -> dataset/runs/first (CPU, ~3.5 h)
+uv run tools/treasure_yolo.py prepare | train | eval             # full-frame detector (CPU; on Colab: HANDOVER.md 5b)
+uv run tools/treasure_yolo.py eval --weights dataset/colab/models/s960.pt   # score the current best model
 ```
 
 Options: `--port 5555`, `--ld-index 0`, `--ldconsole`, `--trophy-filter 600` (400-4000),
