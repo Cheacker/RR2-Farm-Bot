@@ -59,6 +59,8 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
 - The TV icon on GET FREE CHEST showed 0/30 before and after a lost video; probably a daily limit, not confirmed.
 - Sometimes the game has no ad: GET FREE CHEST turns gray and nothing starts (`no ad started` after 20 s). The dialog
   stays open and the big X behind it does nothing, so `_close_daily_rewards` closes `btn_dialog_close` first.
+  It looks again after `VIDEO_RETRY` (5 min), up to 3 times in a row, then every 32 min. Seen twice (2026-12-25), both
+  about a minute after a game start: maybe the ad was not loaded yet, not confirmed.
 - The ad is a separate window of the game package (`...unity3d.ads...FullScreenWebViewDisplay`); the game itself is
   `RRActivity`. `focused_window()` tells them apart. Other ad networks have not been seen yet.
 - Android's back key does nothing inside the ad, but closes the Play Store page the ad opens by itself.

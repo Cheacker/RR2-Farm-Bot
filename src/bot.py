@@ -31,6 +31,8 @@ TREASURE_SHOTS = os.path.join(LOG_DIR, "treasure_results")  # result screens (ca
 TREASURE_FRAMES = os.path.join(LOG_DIR, "treasure_frames")  # every in-match frame (training data)
 HEARTBEAT_EVERY = 2  # seconds between heartbeat writes
 VIDEO_EVERY     = 32 * 60  # seconds between two free chests for a video
+VIDEO_RETRY     = 5 * 60   # the game had no ad: look again after this long...
+VIDEO_RETRIES   = 3        # ...at most this many times in a row, then VIDEO_EVERY again
 VIDEO_MIN       = 20       # the exit icon of an ad is not touched before this many seconds
 VIDEO_MAX       = 240      # an ad that can't be closed by then: restart the game
 AD_FRAMES       = os.path.join(LOG_DIR, "ads")   # a frame every 5 s of the last KEEP_ADS ads
@@ -228,6 +230,7 @@ class RR2Bot:
         self._last_interrupt_check = 0
         self._last_food_shop     = 0
         self._last_video         = 0      # time of the last free-chest video
+        self._no_ad              = 0      # looks in a row without an ad
         self._match_outcome      = None  # "continue" / "retreat" / ... written to matches.csv
         self._hour_capture_count = 0
         self._hour_capture_secs  = 0.0
@@ -847,12 +850,18 @@ class RR2Bot:
                 if not seen and waited > 20:
                     self._save_debug_screen("video_no_ad")
                     self._event("video_failed", "no ad started")
+                    self._no_ad += 1
+                    if self._no_ad <= VIDEO_RETRIES:
+                        print(f"[VIDEO] No ad, trying again in {VIDEO_RETRY // 60} minutes")
+                        self._last_video = time.time() - VIDEO_EVERY + VIDEO_RETRY
+                    else:
+                        self._no_ad = 0
                     return None
                 continue
             in_game = 0
             if not window:
                 continue
-            seen = True
+            seen, self._no_ad = True, 0
             if not window.startswith(RR2_PACKAGE):
                 away += 1
                 if away % 4:
