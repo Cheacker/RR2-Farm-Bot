@@ -16,7 +16,7 @@ uv run python app.py                                             # control panel
 .\build.ps1                                                      # packaged app -> dist\RR2Bot\RR2Bot.exe + zip
 uv run python supervisor.py --trophy-filter 600 --gold 1000000   # supervised, for 24h+ runs
 uv run python src/bot.py --trophy-filter 600                     # one-off run
-uv run python src/bot.py --mode treasure                         # treasure mode (favorites, gear set 2)
+uv run --group treasure python src/bot.py --mode treasure        # treasure mode (favorites, gear set 2, detours)
 uv run python tools/report.py --hours 24                         # run summary (logs/)
 uv run python tools/check_regions.py fail_debug dev_tools/atlas_2026-11-21   # region check (no emulator)
 uv run python tools/treasure_label.py                            # mark treasures on logs/treasure_frames
@@ -48,7 +48,8 @@ src/widgets.py          painted cards, buttons, drop-downs, theme picker (Pillow
 src/paths.py            ROOT (repo or exe folder), LOCK_DIR, bundled Tesseract, child command lines
 src/stats.py            gold / pearls the bot earned, in total and per hour
 src/bot.py              RR2Bot: state machine, interrupts, logs
-src/treasure.py         treasure mode: favorites navigation, PathFollower, FrameRecorder, treasures.csv
+src/treasure.py         treasure mode: favorites, PathFollower, TreasureSeeker (detours), FrameRecorder, treasures.csv
+src/treasure_detect.py  finds treasures in a match frame (OpenVINO model in models/, local only)
 src/treasure_vision.py  treasure detection helpers (glow map, HUD mask, crop, camera shift, beam tracks)
 src/ads.py              finds the close / skip icon of a video ad
 src/controller.py       ADB (every shell call has a timeout), real-finger touch()

@@ -20,3 +20,6 @@ package = false
 dev = [
     "pyinstaller>=6.22.3",
 ]
+treasure = [
+    "openvino>=2026.4.1",
+]

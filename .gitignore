@@ -23,3 +23,6 @@ settings.json
 # developer tools: local only
 tools/
 src/treasure_vision.py
+
+# treasure model (OpenVINO, 20 MB): local only
+models/

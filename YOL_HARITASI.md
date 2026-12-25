@@ -296,7 +296,9 @@ treasures found and false alarms per frame. Beam: pixel error of the predicted f
    visible FPS loss. Raw `exec-out` capture gives a frame every ~0.65 s instead of 1.3 s.
 6. Next: label the remaining 3,283 frames of the training bases with `s960` suggestions, then a third training on Colab. The
    three held-out bases stay out.
-7. Bot part: raw capture in `controller.py` (helps farming too), then temporal fusion, minimap, PathFollower detour.
+7. Bot part, first version done 2026-12-25 before step 6 (user): raw capture for all modes, `s960` on every frame, detours by
+   tapping the treasure (`HANDOVER.md` 5b). Path detection was not needed. Open: measure it on a day with normal treasure
+   drops, minimap (go back when yellow is behind the king).
 
 **Why not learn from video alone (no labels):** self-supervised learning from raw video would need far more
 footage and compute and still would not know which blobs are "treasure". Weak signals we already have are used
