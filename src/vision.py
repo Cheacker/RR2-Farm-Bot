@@ -79,6 +79,7 @@ DEFAULT_REGIONS = {
     "btn_extra_chest":       (940, 740, 1290, 890),
     "btn_extra_chest_wait":  (940, 740, 1290, 890),   # gray, counting down
     "btn_free_chest":        (860, 490, 1290, 650),
+    "btn_dialog_close":      (1250, 310, 1400, 430),   # small X of the free chest dialog
     # btn_play_update lives in the Play Store, whose layout we don't control: full screen.
 }
 
