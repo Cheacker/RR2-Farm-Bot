@@ -1636,7 +1636,7 @@ class RR2Bot:
         if cont:
             f.stop()
             if self._match_outcome is None:
-                self._match_outcome = "castle" if f.at_castle else "finished"
+                self._match_outcome = "castle" if f.reached else "finished"
             time.sleep(3)   # reward counters animate; the panel scrolls to the treasures
             res = self.adb.current_screen()
             still = res is not None and self.vision.find_template(res, "btn_continue", threshold=0.95)
@@ -1651,7 +1651,7 @@ class RR2Bot:
                                                    f"{now - self._in_game_start:.0f}", " | ".join(treasures)])
             except OSError as e:
                 print(f"[TREASURE] csv write failed: {e}")
-            self.frames.finish(treasures, self._match_outcome, f.seeker.log)
+            self.frames.finish(treasures, self._match_outcome, f.seeker.log, f.map)
             print(f"[TREASURE] base {bid}: {self._match_outcome}, treasures: {treasures or 'none'}")
             if still or res is None:    # else the screen has moved on: the tap would hit a chest
                 self.adb.tap(*cont)
@@ -1663,7 +1663,7 @@ class RR2Bot:
         if retreat:
             f.stop()
             bid = self._target_base[0] if self._target_base else None
-            if f.at_castle:
+            if f.reached:
                 self._match_outcome = "castle"      # dying at the castle is fine (user)
                 self._event("hero_died", "at the castle — counts as success")
             else:

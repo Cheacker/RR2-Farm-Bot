@@ -297,8 +297,9 @@ treasures found and false alarms per frame. Beam: pixel error of the predicted f
 6. Next: label the remaining 3,283 frames of the training bases with `s960` suggestions, then a third training on Colab. The
    three held-out bases stay out.
 7. Bot part, first version done 2026-12-25 before step 6 (user): raw capture for all modes, `s960` on every frame, detours by
-   tapping the treasure (`HANDOVER.md` 5b). Path detection was not needed. Open: measure it on a day with normal treasure
-   drops, minimap (go back when yellow is behind the king).
+   tapping the treasure (`HANDOVER.md` 5b). Path detection was not needed. Since 2026-12-26 the
+   king goes back when a yellow dot of the top bar is behind him: 42 % -> 84 % of the treasures collected. Open: treasures the
+   model does not see; frames with a dot near the king and no detection show where to label.
 
 **Why not learn from video alone (no labels):** self-supervised learning from raw video would need far more
 footage and compute and still would not know which blobs are "treasure". Weak signals we already have are used

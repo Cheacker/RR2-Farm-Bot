@@ -158,22 +158,31 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   screen, feet at (800, 420); the world moves ~330 px/s, in bursts up to ~950 px/s.
 - A frame is ~0.5 s old when the bot reacts: `Walk.moved` shifts the spot by what he walked since. Following spots by the
   nearest detection alone mixed them up; image-based camera motion (ORB, patch matching) was slow and unreliable.
-- Matches of 2026-12-25 (same favorites, <= 2200). "Seen" = separate sightings of a treasure on screen:
+- **Counting treasures: the top progress bar shows a yellow dot for each one still lying there** (user, 2026-12-26), at its
+  place on the path. `TreasureMap.read` reads them. A dot that goes away = picked up, one still there at the end = missed.
+  Not counted: a treasure dropped right under the king's icon and taken at once.
 
-  | Version | Matches | Collected | Seen | Result |
+  | Version | Matches | Dropped | Missed | Collected |
   |---|---|---|---|---|
-  | no detours | 12 | 13 | 22 | 0.59 |
-  | A: finger held on the nearest detection | 12 | 20 | 28 | 0.71 |
-  | B: spots followed by walking direction, finger held | 8 | 10 | 18 | 0.56 |
-  | D: tap when nearer than 400 px | 10 | 11 | 21 | 0.52 |
-  | E: always tap, start at once at score 0.8 (**in the code**) | 12 | 4 | 7 | 0.57 |
+  | 25 Dec: A, B, D (finger held / tap when near) | 30 | 123 | 84 | 32 % |
+  | 26 Dec: E, always tap | 12 | 45 | 26 | 42 % |
+  | 26 Dec: E + going back (`TreasureMap`) | 12 | 43 | 7 | 84 % |
+  | 26 Dec: the same + longer wait after failed detours (**in the code**) | 11 | 13 | 1 | 92 % |
 
-  **Not proven yet that E collects more:** the numbers are small, sightings are a rough count, and pearls are merged into
-  one result row. In a simulation with the real delays and speed bursts E picks up 52-80 %, D 39-69 %, A 8-25 %.
-- **Treasures got rare in the last round** (7 sightings in 12 matches instead of ~25; checked by eye, there were none). Probably
-  because the same bases were attacked again and again that evening. Measure E again on another day.
+- **Going back (`TreasureMap.back`):** a dot more than 25 px behind the king turns him round (heading + 180, the usual
+  stall search with the sign of the progress reversed) until he is 20 px past it. At most 2 times per dot and 15 s each, and
+  only if the match clock (2:40) leaves time for the way to the castle and the gate. Matches take longer (up to 2:15),
+  and in 6 of 23 the troops broke the gate before he got there (outcome `finished`); no match was lost.
+- Why E missed 23 of 40 in its first 10 matches: 11 left behind (he walked on), 7 not detected in most frames near them,
+  5 detected but not reached (a wall between two lanes). Detections are reliable: 155 of 161 frames with one had a dot
+  within 90 px of the king on the bar. A lower threshold does not find more.
+- Remembering the heading that worked on the way there and reversing it was worse in a simulation (bends): not used.
+- **Drops stop near the daily limit** (80 treasures a day, user): per match 3.8, 3.6, 3.0, then 0.5 in the last 8 matches, after
+  about 60 collected. Repeated bases may play a part. Measure early in the day; round E of 25 Dec (7 drops in 12
+  matches) may have been the same thing.
 - `result.json` of a match lists its detours (`end`, distances, seconds); "picked up" there means "disappeared next to the
-  king" and is too optimistic. Test scripts: `dataset/detour/` (local only).
+  king" and is too optimistic; `went_back` and `left_behind` come from the bar. Test scripts: `dataset/detour/` (local
+  only): `match_test.py`, count with `per.py <frames folder>`.
 
 ### Treasure detection (data stage, 2026-11-28)
 
