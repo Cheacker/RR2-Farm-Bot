@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.6.0 (not released yet)
+
+- Treasure mode: the king turns back for treasures he left behind, so far fewer are missed.
+
 ## 0.5.0
 
 - The bot watches the free chest video for you, in every mode: it looks in the gift box every 32 minutes, and when the

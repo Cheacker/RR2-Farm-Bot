@@ -178,11 +178,13 @@ class TreasureSeeker:
     STUCK_TIME = 2.2        # s without getting STUCK_PX closer: something is in the way
     STUCK_PX = 40
     NEAR_TIME = 1.5         # s standing on it without it going away: not a treasure
-    COOLDOWN = 3.0          # s without a new detour after a failed one
+    COOLDOWN = 3.0          # s without a new detour after a failed one; doubles with each further failure in a
+    MAX_COOLDOWN = 12.0     # row: a treasure on the next lane of a winding path can only be reached along the path
 
     def __init__(self):
         self.tracks, self.target, self.last_t, self.wait_until = [], None, None, 0
         self.pace = 1.0     # his real speed lately, in usual speeds: 0 = blocked
+        self.fails = 0      # failed detours in a row
         self.log = []       # finished detours: how each one ended (written to result.json)
 
     def _dist(self, tr):
@@ -233,8 +235,11 @@ class TreasureSeeker:
         tr["done"] = True
         if tr["miss"]:
             self.tracks.remove(tr)
-        if how != "picked up":
-            self.wait_until = now + self.COOLDOWN
+        if how == "picked up":
+            self.fails = 0
+        else:
+            self.wait_until = now + min(self.MAX_COOLDOWN, self.COOLDOWN * 2 ** self.fails)
+            self.fails += 1
         self.log.append({"end": how, "from": tr["start_d"], "to": round(self._dist(tr)),
                          "seconds": round(now - tr["start_t"], 1)})
         print(f"[TREASURE] detour over: {how} ({tr['start_d']} -> {self._dist(tr):.0f} px, {now - tr['start_t']:.1f} s)")
@@ -272,6 +277,72 @@ class TreasureSeeker:
         return (self.target["x"], self.target["y"]) if self.target else None
 
 
+class TreasureMap:
+    """The yellow dots of the top progress bar: one per treasure still lying on the path, exact and never hidden
+    except under the king's own icon. Tells which treasures he left behind (user, 2026-12-26)."""
+
+    BAR = (430, 22, 1165, 46)
+    SAME = 10               # px: a dot keeps its place; half covered it seems to shift a little
+    HIDDEN = 20             # px: this near, the king's icon covers a dot
+    GONE = 3                # frames without the dot before it counts as picked up
+    BEHIND = 25             # px he must be past a dot before he turns back for it
+    BEYOND = 20             # px he walks past it on the way back: treasures lie beside the path, two looks are better
+    MAX_BACK = 15           # s for one way back
+    TRIES = 2               # times he goes back for one treasure
+    MATCH_S, END_S = 160, 25    # match length; what the gate needs at the end
+    PACE = 9                # bar px/s, slower than usual (13) to be safe
+
+    def __init__(self):
+        self.dots, self.goal, self.goal_t, self.log = [], None, 0, []
+
+    @classmethod
+    def read(cls, screen):
+        """x of every yellow dot on the bar."""
+        x1, y1, x2, y2 = cls.BAR
+        hsv = cv2.cvtColor(screen[y1:y2, x1:x2], cv2.COLOR_BGR2HSV)
+        n, _, st, mid = cv2.connectedComponentsWithStats(cv2.inRange(hsv, (24, 140, 200), (34, 255, 255)))
+        return [float(mid[i][0]) + x1 for i in range(1, n)
+                if st[i][cv2.CC_STAT_AREA] >= 70 and st[i][cv2.CC_STAT_HEIGHT] >= 12]
+
+    def update(self, xs, king):
+        for d in self.dots:
+            near = [x for x in xs if abs(x - d["x"]) <= self.SAME]
+            if near:
+                xs = [x for x in xs if x not in near]
+                d["seen"], d["miss"] = d["seen"] + 1, 0
+            elif king is not None and abs(king - d["x"]) > self.HIDDEN:     # no king = the bar is unreadable
+                d["miss"] += 1
+        self.dots = [d for d in self.dots if d["miss"] < self.GONE]
+        if king is not None:
+            self.dots += [{"x": x, "seen": 1, "miss": 0, "tries": 0} for x in xs]
+
+    def _time_for(self, x, king, elapsed):
+        way = max(0, king - x) + PathFollower.END_X - x
+        return elapsed + way / self.PACE + self.END_S < self.MATCH_S
+
+    def back(self, king, elapsed):
+        """True while he should walk back along the path."""
+        if king is None:
+            return self.goal is not None
+        g = self.goal
+        if g:
+            how = ("picked up" if g not in self.dots else "passed" if king <= g["x"] - self.BEYOND
+                   else "no time" if not self._time_for(g["x"], king, elapsed)
+                   else "too long" if elapsed - self.goal_t > self.MAX_BACK else None)
+            if how:
+                self.goal = None
+                self.log.append({"dot": round(g["x"]), "end": how, "seconds": round(elapsed - self.goal_t, 1)})
+                print(f"[TREASURE] going back for the treasure at x={g['x']:.0f} is over: {how}")
+        if not self.goal:
+            left = [d for d in self.dots if d["seen"] >= 2 and d["tries"] < self.TRIES
+                    and king > d["x"] + self.BEHIND and self._time_for(d["x"], king, elapsed)]
+            if left:
+                self.goal, self.goal_t = max(left, key=lambda d: d["x"]), elapsed
+                self.goal["tries"] += 1
+                print(f"[TREASURE] treasure left behind at x={self.goal['x']:.0f} (king {king}): going back")
+        return self.goal is not None
+
+
 class PathFollower:
     """Walks the king along the path with one finger held down.
 
@@ -279,7 +350,8 @@ class PathFollower:
     Keep the heading while it advances, otherwise try the nearest untried heading
     (±45°, ±90°, ..., reversing last). Every card is cast before the first step. At the castle the finger is lifted and only
     spells are cast. Troops/spells/archers are spammed by key all match.
-    With a TreasureDetector he leaves the path for treasures (TreasureSeeker) and goes on afterwards."""
+    With a TreasureDetector he leaves the path for treasures (TreasureSeeker) and goes on afterwards, and
+    turns back for the ones he left behind (TreasureMap)."""
 
     CENTER, RADIUS = (800, 380), 230      # the king is roughly at screen centre
     SAFE = (550, 150, 1050, 600)          # finger targets: away from every button
@@ -302,6 +374,10 @@ class PathFollower:
         self.last_step = 0
         self.no_icon = 0        # frames in a row without the king's icon on the top bar
         self.walk = Walk()
+        self.map = TreasureMap()
+        self.way = 1            # 1 = to the castle, -1 = back for a treasure
+        self.reached = False    # was at the castle once: the match can end at any moment
+        self.start_t = None
 
     def _hold(self, x, y):
         kx, ky = TreasureSeeker.KING
@@ -355,6 +431,7 @@ class PathFollower:
 
     def start(self):
         # spells first: walking off at once left the treasures by the gate outside the blast
+        self.start_t = time.time()
         self.t.keys("1235q67w")
         time.sleep(self.OPENING_WAIT)
         self._hold(*self._target(self.heading))
@@ -370,7 +447,7 @@ class PathFollower:
         now = time.time()
         x = self.last_seen_x = self.king_x(screen)
         self.no_icon = self.no_icon + 1 if x is None else 0
-        if self.at_castle and self.no_icon >= 2:
+        if self.reached and self.no_icon >= 2:
             self.stop()     # victory: the top bar is gone. Any key or touch now would skip the result screen
             return
         due = now - self.last_step >= self.STEP_EVERY
@@ -383,6 +460,11 @@ class PathFollower:
             if self.n % 3 == 0:
                 self.t.keys("67w")
         if self.detector:
+            self.map.update(self.map.read(screen), x)
+            way = -1 if self.map.back(x, now - (self.start_t or now)) else 1
+            if way != self.way:     # turn round
+                self.way, self.heading, self.tried, self.last_x = way, (self.heading + 180) % 360, [], None
+                self.at_castle, due, self.last_step = False, True, now
             was = self.seeker.target
             try:
                 spots = self.detector.spots(screen)
@@ -401,10 +483,10 @@ class PathFollower:
             return
         if x is not None:
             self.max_x = x if self.max_x is None else max(self.max_x, x)
-        if x is not None and x >= (self.CASTLE_X if self.at_castle else self.END_X):
+        if self.way > 0 and x is not None and x >= (self.CASTLE_X if self.at_castle else self.END_X):
             if not self.at_castle:
                 print(f"[TREASURE] king at the castle (icon x={x}) -> finger up, spells only")
-            self.at_castle = True
+            self.at_castle = self.reached = True
             self.stop()
             self.t.keys("567")
             self.last_x = x
@@ -413,7 +495,7 @@ class PathFollower:
             self.last_x = x if x is not None else self.last_x
             self._hold(*self._target(self.heading))
             return
-        dx = x - self.last_x
+        dx = (x - self.last_x) * self.way       # progress in the direction he should go
         if dx >= 3:
             self.tried = []
         else:
@@ -424,7 +506,7 @@ class PathFollower:
             back = (old + 180) % 360
             if dx <= -15 and back in cand:      # he walked back along the path: turn round
                 cand = [back]
-            self.heading = cand[0] if cand else 90
+            self.heading = cand[0] if cand else 90 if self.way > 0 else 270
             if not cand:
                 self.tried = []
             print(f"[TREASURE] king stalled at x={x} ({dx:+d}), heading {old} -> {self.heading}")
@@ -508,10 +590,12 @@ class FrameRecorder:
                 f.write(buf.tobytes())
             self._size += len(buf)
 
-    def finish(self, treasures, outcome, detours=()):
+    def finish(self, treasures, outcome, detours=(), tmap=None):
         """Ground truth for the match: what the result screen said was collected."""
         if self.dir is None:
             return
         with open(os.path.join(self.dir, "result.json"), "w", encoding="utf-8") as f:
-            json.dump({"outcome": outcome, "hidden_treasures": treasures, "detours": list(detours)}, f, indent=1)
+            json.dump({"outcome": outcome, "hidden_treasures": treasures, "detours": list(detours),
+                       "went_back": tmap.log if tmap else [],
+                       "left_behind": [round(d["x"]) for d in tmap.dots if d["seen"] >= 2] if tmap else []}, f, indent=1)
         self.dir = None

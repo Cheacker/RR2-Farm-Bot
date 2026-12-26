@@ -48,7 +48,7 @@ src/widgets.py          painted cards, buttons, drop-downs, theme picker (Pillow
 src/paths.py            ROOT (repo or exe folder), LOCK_DIR, bundled Tesseract, child command lines
 src/stats.py            gold / pearls the bot earned, in total and per hour
 src/bot.py              RR2Bot: state machine, interrupts, logs
-src/treasure.py         treasure mode: favorites, PathFollower, TreasureSeeker (detours), FrameRecorder, treasures.csv
+src/treasure.py         treasure mode: favorites, PathFollower, TreasureSeeker (detours), TreasureMap (goes back), FrameRecorder, treasures.csv
 src/treasure_detect.py  finds treasures in a match frame (OpenVINO model in models/, local only)
 src/treasure_vision.py  treasure detection helpers (glow map, HUD mask, crop, camera shift, beam tracks)
 src/ads.py              finds the close / skip icon of a video ad
