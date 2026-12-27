@@ -4,6 +4,7 @@
 
 - Treasure mode: the king turns back for treasures he left behind, so far fewer are missed.
 - Treasure mode: the king picks treasures up in passing instead of stopping at them, so matches are shorter.
+- Treasure mode: the king heals as soon as he is hurt, so he should die less often on the way to the castle.
 
 ## 0.5.0
 

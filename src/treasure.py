@@ -376,6 +376,16 @@ class TreasureMap:
         return self.goal is not None
 
 
+def king_health(screen):
+    """How full the bar over the king's head is (0-1; the golden shield counts as full), None if it is covered."""
+    hsv = cv2.cvtColor(screen[313:317, 767:831], cv2.COLOR_BGR2HSV)
+    full = (cv2.inRange(hsv, (65, 151, 121), (79, 255, 255)) | cv2.inRange(hsv, (18, 96, 121), (29, 199, 234))) > 0
+    lost = hsv[..., 2] < 12
+    if full.mean() <= 0.03 or full.mean() + lost.mean() <= 0.85:
+        return None
+    return float(full.mean())
+
+
 class PathFollower:
     """Walks the king along the path with one finger held down.
 
@@ -396,6 +406,7 @@ class PathFollower:
     REACH = (350, 150, 1170, 600)         # finger area of a detour: no button inside
     ON_IT, TAP = 25, 0.08                 # px, s: see _go()
     LAST = 230                            # px: from here he gets there before the next frame is acted on
+    HURT = 0.8                            # health below this: heal now, he can lose half of it in one second
 
     def __init__(self, touch, vision, detector=None):
         self.t, self.v = touch, vision
@@ -490,6 +501,9 @@ class PathFollower:
         if self.reached and self.no_icon >= 2:
             self.stop()     # victory: the top bar is gone. Any key or touch now would skip the result screen
             return
+        health = king_health(screen)
+        if health is not None and health < self.HURT:
+            self.t.keys("5")
         due = now - self.last_step >= self.STEP_EVERY
         if due:
             self.last_step = now

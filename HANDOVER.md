@@ -140,6 +140,11 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
 - `PathFollower`: icon `icon_king_progress` x on the top bar = progress. Keep heading while it grows, else nearest
   untried heading. Every card is cast first, the king walks off 2 s later (walking at once missed the treasures by the gate). x ≥ 1120 = castle → finger up, spells only. Owner online ("Take me back") skips the base for 15 min. Death before the castle counts (`path_deaths` in bases.json); the 2nd bans the base; at the castle
   it counts as success (user).
+- **Deaths on the path** (looked into 2026-12-27; all recorded ones are on b013): the king is almost always at full health,
+  then loses half of it within a second. The heal (key 5) was pressed on the fixed rhythm only, 3.8 s (median) after it was
+  ready; in 2 of the 3 recorded deaths it stood ready while he died. Now `king_health()` reads the bar over his head in every
+  frame and presses 5 at once below `HURT` (80 %). The third death was different: from 97 % to dead in 1.2 s, alone among
+  werewolves at the gate, his troops behind him and the heal cooling. No heal helps there.
 - Known limit (user, 2026-11-26): the king walks along the path **edge**, so treasures dropped in the middle are
   missed (about half). The detours below are the answer to that.
 - After the victory the top bar disappears: no key or touch from then on, it would skip the result screen (its treasures
