@@ -380,7 +380,8 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
 - Why: a season quest asks for beasts. The defender's beast leaves his castle gate after the attacker's first crown (25 %,
   game wiki); a king who stays at the start never gets there. It shows as a green icon on the top bar and "Untamed ...".
 - 8 test matches: all won, no death, 22-28 s each including the result screen, loop as before (~100 s). No beast came: probably none of
-  these inactive low-trophy players has one. In treasure matches the bases b013 and b008 have one.
+  these inactive low-trophy players has one. In all recorded treasure matches only b008, b011, b013
+  and b016 had one: it came when the king was about halfway (icon x mostly 750-1000), after 18-35 s. None in 193 matches on the other bases.
 - Key E (green ogre, no gem price) calls an "Avenger", not the beast. Tried in 3 matches, not used by the bot: its cost is unknown.
 - Test script: `dataset/detour/farm_test.py <matches> <folder>` (local only).
 
