@@ -21,7 +21,7 @@ from bot import find_ldconsole
 from paths import LOCK_DIR, LOG_DIR, ROOT, find_tesseract, python_command
 from stats import PEARL_STEP, STORAGE_MARGIN, earned, gold_earned
 from themes import DEFAULT_THEME, THEMES
-from widgets import Button, Chip, Select, Surface, ThemePicker, family, mix, paint_logo, paint_mark, set_icon, tint_title_bar
+from widgets import Button, Chip, Curtain, Select, Surface, ThemePicker, family, mix, paint_logo, paint_mark, set_icon, tint_title_bar
 
 APP_NAME = "RR2 Farm Bot"
 SETTINGS_PATH = os.path.join(ROOT, "settings.json")
@@ -311,7 +311,10 @@ class App(ctk.CTk):
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(1, weight=1)
 
+        self.attributes("-alpha", 0)                    # shown when everything is painted
+        self.curtain = Curtain(self)
         self._build()
+        self.after(60, self._reveal)
         self._log_line("Ready. Press Start and the bot will open LDPlayer and the game for you.")
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(200, self._pump)
@@ -336,9 +339,14 @@ class App(ctk.CTk):
         self.after(50, lambda: tint_title_bar(self, t))
         set_icon(self, t)
 
+    def _reveal(self):
+        self.curtain.up()
+        self.attributes("-alpha", 1)
+
     def _set_theme(self, name):
         if name == self.theme.name:
             return
+        self.curtain.down()
         self.settings["gold"] = parse_int(self.gold.get()) or self.settings["gold"]
         self.settings["storage"] = parse_int(self.storage.get()) or self.settings["storage"]
         self.settings["theme"], self.theme = name, THEMES[name]
@@ -348,6 +356,7 @@ class App(ctk.CTk):
             child.destroy()
         self._build()
         self._show_log()
+        self.curtain.up()
         saved = load_settings()             # only the theme: the form is saved on Start and on closing
         save_settings({**saved, "theme": name})
 
@@ -530,6 +539,7 @@ class App(ctk.CTk):
             self.values.clear()
             self._show_mode()
             self._refresh_checks()
+            self.curtain.up()
 
     def _set_hunt(self, key, on):
         self.settings[key] = on

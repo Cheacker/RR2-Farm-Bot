@@ -38,22 +38,32 @@ def page(w, h, color):
 
 
 def rounded(w, h, x0, y0, x1, y1, r):
-    """A soft-edged rounded box on a w x h mask, 0..1."""
-    r = min(r, (x1 - x0) / 2, (y1 - y0) / 2)
-    x = np.abs(np.arange(w, dtype=np.float32) + 0.5 - (x0 + x1) / 2) - (x1 - x0) / 2 + r
-    y = np.abs(np.arange(h, dtype=np.float32) + 0.5 - (y0 + y1) / 2) - (y1 - y0) / 2 + r
+    """A soft-edged rounded box on a w x h mask, 0..1. Only its corners are worked out, the rest is repeated."""
+    r = max(0, min(r, (x1 - x0) / 2, (y1 - y0) / 2))
+    n = int(max(x0, y0, w - x1, h - y1) + r) + 3
+    x, y = np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32)
+    x, x_at = _ends(x, n)
+    y, y_at = _ends(y, n)
+    x = np.abs(x + 0.5 - (x0 + x1) / 2) - (x1 - x0) / 2 + r
+    y = np.abs(y + 0.5 - (y0 + y1) / 2) - (y1 - y0) / 2 + r
     x, y = x[None, :], y[:, None]
     away = np.hypot(np.maximum(x, 0), np.maximum(y, 0)) + np.minimum(np.maximum(x, y), 0) - r
-    return np.clip(0.5 - away, 0, 1)
+    return np.clip(0.5 - away, 0, 1).astype(np.float32)[y_at][:, x_at]
 
 
-@lru_cache(maxsize=200)
-def masks(w, h, radius, line):
-    """(shape, edge, inner light), each 0..1 with a last axis of 1."""
-    full, inside = rounded(w, h, 0, 0, w, h, radius), rounded(w, h, line, line, w - line, h - line, radius - line)
-    pad = max(2, round(h * 0.16))
-    blurred = cv2.GaussianBlur(full, (0, 0), pad * 0.7, borderType=cv2.BORDER_CONSTANT)
-    return full[..., None], np.clip(full - inside, 0, 1)[..., None], ((1 - blurred) * full)[..., None]
+def _ends(v, n):
+    """The first and last n of v with one from the middle, and where each value of v is found in that."""
+    if len(v) <= 2 * n + 1:
+        return v, np.arange(len(v))
+    at = np.full(len(v), n)
+    at[:n], at[-n:] = np.arange(n), np.arange(n + 1, 2 * n + 1)
+    return np.concatenate([v[:n], v[n:n + 1], v[-n:]]), at
+
+
+def glow_inside(shape):
+    """Where a lit button is brighter: near its edge."""
+    pad = max(2, round(shape.shape[0] * 0.16))
+    return np.minimum(1, (1 - cv2.GaussianBlur(shape, (0, 0), pad * 0.7, borderType=cv2.BORDER_CONSTANT)) * shape * 1.5)
 
 
 @lru_cache(maxsize=60)
@@ -66,22 +76,33 @@ def halo_mask(w, h, radius, blur):
 @lru_cache(maxsize=200)
 def layer(w, h, radius, line, fill, alpha, edge):
     """A card or button as (keep, add): picture = what is behind * keep + add."""
-    shape, rim, inner = masks(w, h, radius, line)
+    shape = rounded(w, h, 0, 0, w, h, radius)
     color = rgb(fill)
     if alpha is None:                   # a lit button: solid, brighter towards its edge
-        shine = np.minimum(1, inner * 1.5)
+        shine, shape = glow_inside(shape)[..., None], shape[..., None]
         return 1 - shape, (color + (np.minimum(255, color + (255 - color) * 0.62) - color) * shine) * shape
+    rim = np.clip(shape - rounded(w, h, line, line, w - line, h - line, radius - line), 0, 1)[..., None]
+    shape = shape[..., None]
     down = np.linspace(0, 1, h, dtype=np.float32)[:, None, None]
     a = shape * (1 if alpha == 1 else alpha * (1.25 - 0.5 * down))
     b = rim * (EDGE_TOP + (EDGE_BOTTOM - EDGE_TOP) * down) * (1.8 if edge else 1)
-    return np.repeat((1 - a) * (1 - b), 3, 2), a * color * (1 - b) + rgb(edge or "#FFFFFF") * b
+    return (1 - a) * (1 - b), a * color * (1 - b) + rgb(edge or "#FFFFFF") * b
 
 
 def paint_glass(under, look, k):
-    """The card or button on top of what is behind it (float array)."""
+    """The card or button on top of what is behind it (float array). Between its ends every column is the same."""
     h, w = under.shape[:2]
-    keep, add = layer(w, h, round(look["radius"] * k), max(1.0, k), look["fill"], look["alpha"], look["edge"])
-    return under * keep + add
+    r = round(look["radius"] * k)
+    n = int(max(min(r, h / 2), 0.4 * h if look["alpha"] is None else 0)) + 4
+    small = min(w, 2 * n + 1)
+    keep, add = layer(small, h, r, max(1.0, k), look["fill"], look["alpha"], look["edge"])
+    if small == w:
+        return under * keep + add
+    out = np.empty_like(under)
+    for to, at in ((slice(0, n), slice(0, n)), (slice(n, w - n), slice(n, n + 1)), (slice(w - n, w), slice(n + 1, small))):
+        np.multiply(under[:, to], keep[:, at], out=out[:, to])
+        out[:, to] += add[:, at]
+    return out
 
 
 def to_image(a):
@@ -95,13 +116,9 @@ class Scene:
         self.window, self.theme, self.pixels, self.job = window, theme, None, None
 
     def schedule(self):
-        """Paints soon; while the window is being resized only once it rests."""
-        size = self.pixels is None or self.pixels.shape[:2] == (self.window.winfo_height(), self.window.winfo_width())
-        if self.job is not None:
-            if size:
-                return
-            self.window.after_cancel(self.job)
-        self.job = self.window.after(12 if size else 60, self.paint)
+        """Paints soon. With a Curtain at work that one does it, together with everything else."""
+        if self.job is None and not getattr(self.window, "curtain_down", False):
+            self.job = self.window.after(12, self.paint)
 
     def close(self):
         if self.job is not None:
@@ -126,7 +143,9 @@ class Scene:
         return piece
 
     def paint(self):
-        self.job = None
+        if self.job is not None:
+            self.window.after_cancel(self.job)
+            self.job = None
         w, h = self.window.winfo_width(), self.window.winfo_height()
         if w < 50 or h < 50:
             return

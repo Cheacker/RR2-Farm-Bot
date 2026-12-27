@@ -132,6 +132,73 @@ def paint_logo(size, theme, outer):
 
 
 # ── widgets ───────────────────────────────────────────────────────────────────
+class Curtain:
+    """Keeps the old picture of the window on screen until the new one is complete. Tk draws every widget for itself, so
+    opening, a theme change and resizing used to be seen piece by piece."""
+
+    EVENTS = 2 | 4 | 32         # Tcl: do not wait, window events, idle work
+    WM_SETREDRAW, REDRAW_ALL = 0x000B, 0x0001 | 0x0004 | 0x0080 | 0x0100     # invalidate, erase, all children, now
+
+    def __init__(self, window):
+        self.window, self.size, self.job, self.took = window, None, None, 0.0
+        window.curtain_down = False
+        tk.Misc.bind(window, "<Configure>", self._resized, add="+")
+
+    def _user32(self):
+        import ctypes
+        return ctypes.windll.user32
+
+    def down(self):
+        if not self.window.curtain_down:
+            self.window.curtain_down = True
+            self._user32().SendMessageW(self.window.winfo_id(), self.WM_SETREDRAW, 0, 0)
+
+    def _resized(self, event):
+        if event.widget is not self.window or (event.width, event.height) == self.size:
+            return
+        self.size = event.width, event.height
+        self.down()
+        if self.job is None:            # while the edge is being dragged: as often as the PC manages
+            self.job = self.window.after(max(5, round(self.took * 100)), self.up)
+
+    def up(self):
+        """Lays everything out, paints it and shows it at once."""
+        if self.job is not None:
+            self.window.after_cancel(self.job)
+            self.job = None
+        self.down()
+        start = time.perf_counter()
+        try:
+            self._settle()
+            scene = getattr(self.window, "scene", None)
+            if scene:
+                scene.paint()
+            else:
+                self._paint(self.window)
+            self._settle()
+        finally:
+            user32 = self._user32()
+            self.window.curtain_down = False
+            user32.SendMessageW(self.window.winfo_id(), self.WM_SETREDRAW, 1, 0)
+            user32.RedrawWindow(self.window.winfo_id(), None, None, self.REDRAW_ALL)
+            self._settle()
+            self.took = time.perf_counter() - start
+
+    def _settle(self):
+        """Sizes are handed down from frame to frame by events: works them off, but no timers."""
+        end = time.perf_counter() + 0.5
+        while self.window.tk.dooneevent(self.EVENTS) and time.perf_counter() < end:
+            pass
+
+    def _paint(self, parent):
+        for child in parent.winfo_children():
+            if isinstance(child, tk.Toplevel):
+                continue
+            if isinstance(child, Surface) and child.winfo_ismapped():
+                child.repaint_if_changed()
+            self._paint(child)
+
+
 class Surface(ctk.CTkFrame):
     """A frame with a painted background. Children go inside it as in any frame."""
 
@@ -146,10 +213,10 @@ class Surface(ctk.CTkFrame):
             white = {theme.card: 0.055, theme.tiles[0]: 0.085, theme.field: 0.10}.get(fill)
             self.look.update(fill="#FFFFFF" if white else fill, alpha=white or 1, edge=None, halo=None,
                              halo_strength=0)
-            tk.Misc.bind(self, "<Configure>", lambda _: self.scene.schedule(), add="+")
+            tk.Misc.bind(self, "<Configure>", lambda *_: self.scene.schedule(), add="+")
         self.art = tk.Canvas(self, highlightthickness=0, bd=0, bg=fill)
         self.art.place(x=0, y=0, relwidth=1, relheight=1)
-        self._job = None
+        self._job, self._painted = None, None
         self.art.bind("<Configure>", self._resized)
 
     def px(self, n):
@@ -158,17 +225,27 @@ class Surface(ctk.CTkFrame):
     def font(self, size, weight="normal"):
         return tkfont.Font(family=family(self, self.theme), size=-self.px(size + self.theme.size), weight=weight)
 
-    def _resized(self, _):
+    def _resized(self, event):
         if self.scene:
             self.scene.schedule()
+            return
+        if (event.width, event.height) == self._painted:
             return
         if self._job:
             self.after_cancel(self._job)
         self._job = self.after(15, self.repaint)
 
+    def repaint_if_changed(self):
+        if self._job:
+            self.after_cancel(self._job)
+            self._job = None
+        if (self.winfo_width(), self.winfo_height()) != self._painted:
+            self.repaint()
+
     def repaint(self):
         self._job = None
-        w, h = self.art.winfo_width(), self.art.winfo_height()
+        w, h = self.winfo_width(), self.winfo_height()      # the canvas follows a moment later
+        self._painted = w, h
         if w < 4 or h < 4:
             return
         if self.scene:
@@ -219,11 +296,11 @@ class Button(Surface):
         self.art.configure(cursor="hand2", takefocus=1)
         if self.scene:
             self._glass()
-        for event, handler in (("<Enter>", lambda _: self._set(hover=True)),
-                               ("<Leave>", lambda _: self._set(hover=False, pressed=False)),
+        for event, handler in (("<Enter>", lambda *_: self._set(hover=True)),
+                               ("<Leave>", lambda *_: self._set(hover=False, pressed=False)),
                                ("<ButtonPress-1>", self._press), ("<ButtonRelease-1>", self._release),
                                ("<space>", self._key), ("<Return>", self._key),
-                               ("<FocusIn>", lambda _: self.repaint()), ("<FocusOut>", lambda _: self.repaint())):
+                               ("<FocusIn>", lambda *_: self.repaint()), ("<FocusOut>", lambda *_: self.repaint())):
             self.art.bind(event, handler)
 
     def _set(self, **state):

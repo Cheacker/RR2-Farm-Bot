@@ -373,6 +373,17 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
 - Maç sonu altın OCR'ı tutarsız olabilir (ardışık maçlarda 1.09M → 0.96M → 2.31M); incele.
 - Faz 1-4: `YOL_HARITASI.md`.
 
+### The king walks in normal farming too (2026-12-27, user)
+
+- `_start_farm_match` gives the match a `PathFollower` without a detector: same walk, keys and healing as in treasure mode.
+  Only `--drop-trophies` still taps (10, 10). CONTINUE is looked for in every picture, because a touch would skip that screen.
+- Why: a season quest asks for beasts. The defender's beast leaves his castle gate after the attacker's first crown (25 %,
+  game wiki); a king who stays at the start never gets there. It shows as a green icon on the top bar and "Untamed ...".
+- 8 test matches: all won, no death, 22-28 s each including the result screen, loop as before (~100 s). No beast came: probably none of
+  these inactive low-trophy players has one. In treasure matches the bases b013 and b008 have one.
+- Key E (green ogre, no gem price) calls an "Avenger", not the beast. Tried in 3 matches, not used by the bot: its cost is unknown.
+- Test script: `dataset/detour/farm_test.py <matches> <folder>` (local only).
+
 ## 7. Control panel app and release (2026-12-18)
 
 - `app.py` is the single entry point: no arguments = control panel (`src/gui.py`, CustomTkinter);
@@ -397,7 +408,11 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   Tk has no transparency, so `Scene.paint` paints page lights, button halos and cards into one array and every widget
   shows its crop. Inside the window use `App._pane`, `_label` and `_picture`, never a bare `CTkFrame`/`CTkLabel`: those would
   show as flat boxes. Text boxes and entries stay opaque (an entry takes the color behind it). Dialogs have no scene and
-  look flat. `Scene.schedule` waits until a resize rests; a full paint took ~0.3 s with the bot running, hover 3 ms.
+  look flat. A full paint takes ~0.1 s.
+- **No piece-by-piece drawing (2026-12-27, user):** Tk draws every widget as its own window. `widgets.Curtain` stops the
+  screen output (WM_SETREDRAW), lets Tk finish the layout, paints everything and shows it at once: on opening, theme or
+  mode change and while resizing. After building or moving many widgets call `self.curtain.up()`. Resizing runs at ~5-8 pictures a
+  second; smoother than that needs another toolkit (e.g. a web page in a window, drawn by the graphics card).
 - `docs/app.ico` is the exe icon; the window icon is painted per theme (`widgets.set_icon`).
 - The app in `dist` can't be rebuilt while it runs: `.\build.ps1 -Out dist\new`. PyInstaller empties the folder before it fails, which
   broke the user's open app once (2026-12-27); `build.ps1` now refuses first.
