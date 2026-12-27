@@ -7,6 +7,12 @@ Set-Location $PSScriptRoot
 
 if (-not (Test-Path "$TesseractDir\tesseract.exe")) { throw "Tesseract not found in $TesseractDir" }
 
+# PyInstaller empties the folder first: with the app open that would leave it broken
+$exe = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "$Out\RR2Bot\RR2Bot.exe"))
+if (Get-Process RR2Bot -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }) {
+    throw "RR2Bot is open from $Out. Close it, or build into another folder with -Out"
+}
+
 uv sync
 uv run pyinstaller --noconfirm --clean --onedir --console --name RR2Bot `
     --distpath $Out --icon docs\app.ico --paths src --collect-data customtkinter --collect-all openvino app.py
