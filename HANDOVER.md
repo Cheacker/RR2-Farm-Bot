@@ -156,7 +156,7 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   in-match frame: GPU, else CPU. Needs the `treasure` dependency group (`uv run --group treasure python src/bot.py --mode
   treasure`). Without model or package the bot walks the path as before. The packaged app has neither, and the panel has
   no treasure mode. Make the files from an Ultralytics OpenVINO export with `ov.save_model(..., compress_to_fp16=True)`.
-  Publishing the model needs a decision first: 20 MB in git, and Ultralytics models are AGPL-3.0 while the repo is MIT.
+  The repo is AGPL-3.0 since 2026-12-27 (user), because Ultralytics counts trained models as AGPL-3.0; third parties in `NOTICE`.
 - `Walk` (finger commands -> where the king went), `TreasureSeeker` (which spot, for how long), `PathFollower._go` (tap).
 - **How the king moves (measured):** finger held = he walks on and never stops; a tap, even 60 ms = he walks to that point
   and stops. So the path is walked with a held finger and a treasure is **tapped again on every frame**. He is fixed on

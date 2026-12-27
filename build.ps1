@@ -19,6 +19,7 @@ Copy-Item "$TesseractDir\tesseract.exe", "$TesseractDir\*.dll" "$app\tesseract" 
 Copy-Item "$TesseractDir\doc" "$app\tesseract\doc" -Recurse -Force    # Tesseract's license (Apache 2.0)
 Copy-Item "$TesseractDir\tessdata\eng.traineddata" "$app\tesseract\tessdata" -Force
 Copy-Item LICENSE "$app\LICENSE.txt" -Force
+Copy-Item NOTICE "$app\NOTICE.txt" -Force
 
 $zip = "$Out\RR2Bot-windows.zip"     # fixed name: the README links straight to it
 if (Test-Path $zip) { Remove-Item $zip }

@@ -48,5 +48,5 @@ unzip it and double-click `start.bat`.
 
 ---
 
-Botting may be against the game's terms of service. Use it at your own risk. [MIT License](LICENSE) ·
+Botting may be against the game's terms of service. Use it at your own risk. [AGPL-3.0 License](LICENSE) ·
 [YouTube](https://www.youtube.com/@Cheacker-v5t)

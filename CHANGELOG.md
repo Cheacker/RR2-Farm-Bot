@@ -2,6 +2,8 @@
 
 ## 0.6.0 (not released yet)
 
+- The license is now AGPL-3.0 (it was MIT): everyone may use, change and share the bot, as long as they share their source
+  code under the same license.
 - Treasure mode: the king turns back for treasures he left behind, so far fewer are missed.
 - Treasure mode: the king picks treasures up in passing instead of stopping at them, so matches are shorter.
 - Treasure mode: the king heals as soon as he is hurt, so he should die less often on the way to the castle.
