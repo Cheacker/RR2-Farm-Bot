@@ -225,6 +225,9 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   edges of the box, `models/gem.npz`) found 71 of 78 with 12 false of 1,926 on matches it was not trained on; training
   script `dataset/gem/train_gem.py` (local). The king goes to gems only, never back, and `_around` turns his heading 35
   degrees away from another treasure in his way. He still walks over some of them.
+  Played 11 matches on 27 December, late in the day's treasures: 12 dropped, none a gem, 1 picked up by accident. On recorded
+  frames of 24 matches 20 of 21 "gem" detections were gems (partly training data). **Picking up a gem in a live match is
+  still untested**: repeat right after the day change (~4 matches per gem expected).
 - Frames and result screens are saved only with `--save-frames` (8 GB of pictures are nothing for a player's PC).
 
 ### Treasure detection (data stage, 2026-11-28)
@@ -390,8 +393,14 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   soft or offset shadow) because CustomTkinter only has plain rounded corners. `App._set_theme` destroys and rebuilds
   the whole window: anything shown must be restorable from `settings`, `values` (tiles; write with `_set_tile`) or
   `history` (activity). Start height must fit Sketchbook, whose font is the tallest (980x680 minimum).
+- **Studio's glass look (2026-12-27, user: like Artlist, with glows and see-through cards):** `Theme.glass` -> `src/glass.py`.
+  Tk has no transparency, so `Scene.paint` paints page lights, button halos and cards into one array and every widget
+  shows its crop. Inside the window use `App._pane`, `_label` and `_picture`, never a bare `CTkFrame`/`CTkLabel`: those would
+  show as flat boxes. Text boxes and entries stay opaque (an entry takes the color behind it). Dialogs have no scene and
+  look flat. `Scene.schedule` waits until a resize rests; a full paint took ~0.3 s with the bot running, hover 3 ms.
 - `docs/app.ico` is the exe icon; the window icon is painted per theme (`widgets.set_icon`).
-- The app in `dist` can't be rebuilt while it runs: `.\build.ps1 -Out dist\new`.
+- The app in `dist` can't be rebuilt while it runs: `.\build.ps1 -Out dist\new`. PyInstaller empties the folder before it fails, which
+  broke the user's open app once (2026-12-27); `build.ps1` now refuses first.
 - Build: `build.ps1` (PyInstaller onedir + En_Templates + Tesseract exe/dlls/eng.traineddata/license → zip).
   Release: push a tag `vX.Y.Z` → `.github/workflows/release.yml` builds on windows-latest (Tesseract from choco)
   and publishes `RR2Bot-windows.zip` with a fixed two-line text.

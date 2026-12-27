@@ -33,6 +33,7 @@ class Theme:
     shadow: str = ""        # "", soft, offset
     caps: bool = True       # section titles in capitals
     size: int = 0           # added to every font size
+    glass: bool = False     # glowing page, see-through cards (glass.py)
 
     @property
     def inset(self):
@@ -52,7 +53,7 @@ THEMES = {t.name: t for t in (
           text="#FFFFFF", muted="#A0A0A0", line="#151515", accent="#FFE11A", on_accent="#0A0A0A",
           go=("#FFE11A", "#FFE11A"), on_go="#0A0A0A", stop=("#FF6A5E", "#FF6A5E"), on_stop="#0A0A0A",
           ok="#6EE7A0", warn="#FFE11A", bad="#FF7D72", gold="#FFE11A", pearl="#FFFFFF",
-          card_radius=20, button_radius=999, line_width=0),
+          card_radius=20, button_radius=999, line_width=0, glass=True),
     Theme(name="Aurora", dark=True, fonts=("Segoe UI Variable Display", "Segoe UI"),
           page="#0B0E20", card="#131831", tiles=("#1B2143",), field="#1B2143", log="#0E1226",
           text="#EFF2FF", muted="#9CA6D3", line="#2B3462", accent="#6C4DF2", on_accent="#FFFFFF",

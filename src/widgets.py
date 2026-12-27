@@ -12,6 +12,8 @@ from functools import lru_cache
 import customtkinter as ctk
 from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageTk
 
+import glass
+
 
 def mix(a, b, t):
     """Color between a (t=0) and b (t=1)."""
@@ -92,9 +94,9 @@ def paint(w, h, outer, fill, fill2, line, line_width, radius, shape, shadow, ins
 
 @lru_cache(maxsize=60)
 def paint_mark(kind, size, color, back):
-    """A small smooth check, cross, dot or arrow (tkinter's own lines have rough edges)."""
+    """A small smooth check, cross, dot or arrow (tkinter's own lines have rough edges). back=None: see-through."""
     n = size * 6
-    img = Image.new("RGB", (n, n), back)
+    img = Image.new("RGB", (n, n), back) if back else Image.new("RGBA", (n, n), (*ImageColor.getrgb(color), 0))
     draw = ImageDraw.Draw(img)
     if kind == "dot":
         draw.ellipse((n * .36, n * .36, n * .64, n * .64), fill=color)
@@ -110,7 +112,11 @@ def paint_mark(kind, size, color, back):
 
 
 def paint_logo(size, theme, outer):
-    """A crown on a badge in the theme's button shape."""
+    """A crown on a badge in the theme's button shape. outer=None: see-through around it."""
+    if outer is None:
+        img = paint_logo(size, theme, theme.go[0])
+        img.putalpha(paint(size, size, "#000000", "#ffffff", None, None, 0, size * 0.26, theme.shape, "", 0, 1).convert("L"))
+        return img
     ss = 4
     line = theme.line if theme.shape == "sketch" else None
     img = paint(size * ss, size * ss, outer, theme.go[0], theme.go[1], line, 1.6 * ss, size * ss * 0.26, theme.shape,
@@ -134,6 +140,13 @@ class Surface(ctk.CTkFrame):
         self.theme = theme
         self.look = dict(fill=fill, fill2=fill2, outer=outer, line=line, shadow=shadow,
                          radius=theme.card_radius if radius is None else radius)
+        self.scene = getattr(self.winfo_toplevel(), "scene", None)      # a Scene in glass themes
+        if self.scene:
+            self.under = None
+            white = {theme.card: 0.055, theme.tiles[0]: 0.085, theme.field: 0.10}.get(fill)
+            self.look.update(fill="#FFFFFF" if white else fill, alpha=white or 1, edge=None, halo=None,
+                             halo_strength=0)
+            tk.Misc.bind(self, "<Configure>", lambda _: self.scene.schedule(), add="+")
         self.art = tk.Canvas(self, highlightthickness=0, bd=0, bg=fill)
         self.art.place(x=0, y=0, relwidth=1, relheight=1)
         self._job = None
@@ -146,6 +159,9 @@ class Surface(ctk.CTkFrame):
         return tkfont.Font(family=family(self, self.theme), size=-self.px(size + self.theme.size), weight=weight)
 
     def _resized(self, _):
+        if self.scene:
+            self.scene.schedule()
+            return
         if self._job:
             self.after_cancel(self._job)
         self._job = self.after(15, self.repaint)
@@ -155,6 +171,12 @@ class Surface(ctk.CTkFrame):
         w, h = self.art.winfo_width(), self.art.winfo_height()
         if w < 4 or h < 4:
             return
+        if self.scene:
+            if self.under is not None and self.under.shape[:2] == (h, w) and self.scene.crop(self) is not None:
+                x0, y0, x1, y1 = self.scene.rect(self)
+                self.scene.pixels[y0:y1, x0:x1] = glass.paint_glass(self.under, self.look, self._get_widget_scaling())
+                self.show_glass()
+            return
         k, t, c = self._get_widget_scaling(), self.theme, self.look
         self._img = ImageTk.PhotoImage(paint(
             w, h, c["outer"], c["fill"], c["fill2"], c["line"], t.line_width * k, c["radius"] * k, t.shape,
@@ -163,6 +185,17 @@ class Surface(ctk.CTkFrame):
         self.art.create_image(0, 0, anchor="nw", image=self._img, tags="bg")
         self.art.tag_lower("bg")
         self.draw(w, h)
+
+    def show_glass(self):
+        """Shows this widget's piece of the scene."""
+        piece = self.scene.crop(self)
+        if piece is None:
+            return
+        self._img = ImageTk.PhotoImage(glass.to_image(piece))
+        self.art.delete("bg")
+        self.art.create_image(0, 0, anchor="nw", image=self._img, tags="bg")
+        self.art.tag_lower("bg")
+        self.draw(piece.shape[1], piece.shape[0])
 
     def draw(self, w, h):
         """What goes on top of the background."""
@@ -184,6 +217,8 @@ class Button(Surface):
         self.enabled, self.hover, self.pressed = True, False, False
         self.text_font = self.font(size, weight)
         self.art.configure(cursor="hand2", takefocus=1)
+        if self.scene:
+            self._glass()
         for event, handler in (("<Enter>", lambda _: self._set(hover=True)),
                                ("<Leave>", lambda _: self._set(hover=False, pressed=False)),
                                ("<ButtonPress-1>", self._press), ("<ButtonRelease-1>", self._release),
@@ -223,7 +258,33 @@ class Button(Surface):
         if mine:
             self._set(**mine)
 
+    def _glass(self):
+        """The look of the button in a glass theme."""
+        t, lit = self.theme, self.kind in ("go", "stop", "on")
+        color = {"go": t.go[0], "stop": t.stop[0], "on": t.accent}.get(self.kind, "#FFFFFF")
+        focus = self.enabled and self.focus_get_safe() is self.art
+        shine, edge = {"go": 0.42, "stop": 0.34, "on": 0.24}.get(self.kind, 0), None
+        if lit and self.enabled:
+            alpha, self.ink = None, {"go": t.on_go, "stop": t.on_stop, "on": t.on_accent}[self.kind]
+            shine += 0.14 if self.hover or focus else 0
+            color = mix(color, "#000000", 0.12) if self.pressed else color
+        elif lit:                                   # chosen, but locked while the bot runs
+            alpha, self.ink, edge, shine = 0.15, color, color, shine / 2
+        else:
+            alpha = 0.05 if not self.enabled else 0.08 if self.pressed else 0.18 if self.hover else 0.10
+            self.ink = mix(t.muted, t.page, 0.4) if not self.enabled else t.text if self.hover or self.kind == "plain" else t.muted
+            edge = t.accent if focus else None
+        halo = (color if shine else None, shine)
+        moved = halo != (self.look["halo"], self.look["halo_strength"])
+        self.look.update(fill=color, alpha=alpha, edge=edge, halo=halo[0], halo_strength=shine)
+        if moved:
+            self.scene.schedule()       # the light falls on what is around the button too
+
     def repaint(self):
+        if self.scene:
+            self._glass()
+            super().repaint()
+            return
         t = self.theme
         fill, fill2, self.ink, line = {
             "go": (*t.go, t.on_go, t.line if t.shape == "sketch" else None),
@@ -336,8 +397,16 @@ class Select(Surface):
         self.art.delete("ink")
         if not self.entry:
             self.art.create_text(self.px(14), h // 2, text=self.text, anchor="w", fill=ink, font=self.text_font, tags="ink")
-        self._arrow = ImageTk.PhotoImage(paint_mark("arrow", self.px(16), t.muted if self.enabled else ink, t.field))
+        if self.scene and self.entry:       # a text field cannot be see-through: it takes the color behind it
+            back = "#%02x%02x%02x" % self._img_color(w // 2, h // 2)
+            self.entry.configure(bg=back, disabledbackground=back)
+        self._arrow = ImageTk.PhotoImage(paint_mark("arrow", self.px(16), t.muted if self.enabled else ink,
+                                                    None if self.scene else t.field))
         self.art.create_image(w - self.px(22), h // 2, image=self._arrow, tags="ink")
+
+    def _img_color(self, x, y):
+        x0, y0, *_ = self.scene.rect(self)
+        return tuple(int(min(255, max(0, v))) for v in self.scene.pixels[y0 + y - 2:y0 + y + 3, x0 + x - 9:x0 + x + 9].mean((0, 1)))
 
     def _toggle(self):
         # a click on the open field first takes the focus from the list, which closes it
@@ -400,17 +469,31 @@ class ThemePicker(ctk.CTkFrame):
 
     def __init__(self, master, theme, themes, command):
         super().__init__(master, fg_color="transparent")
-        self.label = ctk.CTkLabel(self, text=f"Theme: {theme.name}", text_color=theme.muted, width=140, anchor="e",
-                                  font=ctk.CTkFont(family(self, theme), 13 + theme.size))
+        see_through = getattr(self.winfo_toplevel(), "scene", None) is not None
+        font, name = ctk.CTkFont(family(self, theme), 13 + theme.size), f"Theme: {theme.name}"
+        inside = self
+        if see_through:
+            inside = glass.Pane(self)
+            inside.pack()
+            self.label = glass.Text(inside, name, font, theme.muted, width=140, anchor="e")
+        else:
+            self.label = ctk.CTkLabel(self, text=name, text_color=theme.muted, width=140, anchor="e", font=font)
         self.label.pack(side="left", padx=(0, 8))
         d = round(24 * self._get_widget_scaling())
         self.pictures = []
         for name, t in themes.items():
-            c = tk.Canvas(self, width=d, height=d, highlightthickness=0, bd=0, bg=theme.page, cursor="hand2", takefocus=1)
-            pic = ImageTk.PhotoImage(self._swatch(d, t, theme, name == theme.name))
-            self.pictures.append(pic)
-            c.create_image(0, 0, anchor="nw", image=pic)
-            c.pack(side="left", padx=2)
+            swatch = self._swatch(d, t, theme, name == theme.name, see_through)
+            if see_through:
+                box = glass.Text(inside, image=swatch)
+                box.pack(side="left", padx=2)
+                c = box.art
+                c.configure(cursor="hand2", takefocus=1)
+            else:
+                c = tk.Canvas(self, width=d, height=d, highlightthickness=0, bd=0, bg=theme.page, cursor="hand2", takefocus=1)
+                pic = ImageTk.PhotoImage(swatch)
+                self.pictures.append(pic)
+                c.create_image(0, 0, anchor="nw", image=pic)
+                c.pack(side="left", padx=2)
             for event in ("<Enter>", "<FocusIn>"):
                 c.bind(event, lambda *_, n=name: self.label.configure(text=f"Theme: {n}"))
             for event in ("<Leave>", "<FocusOut>"):
@@ -419,13 +502,14 @@ class ThemePicker(ctk.CTkFrame):
                 c.bind(event, lambda *_, n=name: command(n))
 
     @staticmethod
-    def _swatch(d, t, current, chosen):
+    def _swatch(d, t, current, chosen, see_through=False):
         n = d * 4
-        img = Image.new("RGB", (n, n), current.page)
+        back = (*ImageColor.getrgb(current.page), 0 if see_through else 255)
+        img = Image.new("RGBA", (n, n), back)
         draw = ImageDraw.Draw(img)
         if chosen:
             draw.ellipse((0, 0, n - 1, n - 1), fill=current.text)
-            draw.ellipse((n * .08, n * .08, n * .92, n * .92), fill=current.page)
+            draw.ellipse((n * .08, n * .08, n * .92, n * .92), fill=back)
         box = (n * .16, n * .16, n * .84, n * .84)
         draw.ellipse(box, fill=t.page)
         draw.pieslice(box, -45, 135, fill=t.accent)

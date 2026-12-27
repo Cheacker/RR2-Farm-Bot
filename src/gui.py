@@ -14,6 +14,7 @@ from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
 
+import glass
 import instance_lock
 import treasure_log
 from bot import find_ldconsole
@@ -301,6 +302,7 @@ class App(ctk.CTk):
         self.values = {}                                # and what the tiles show
         self.view, self.found_lines = ACTIVITY_VIEW, None
         self.theme = THEMES[self.settings["theme"]]
+        self.scene = None                               # the painted window of glass themes
 
         self.title(APP_NAME)
         self.geometry("{}x{}".format(*WINDOW))
@@ -320,6 +322,9 @@ class App(ctk.CTk):
         t = self.theme
         ctk.set_appearance_mode("dark" if t.dark else "light")
         self.configure(fg_color=t.page)
+        if t.glass:
+            self.scene = glass.Scene(self, t)
+            glass.Pane(self).place(x=0, y=0, relwidth=1, relheight=1)      # the page itself
         self.gap = 16 - t.inset             # the shadow is part of the card's box
         self._build_header()
         self._build_settings()
@@ -337,6 +342,8 @@ class App(ctk.CTk):
         self.settings["gold"] = parse_int(self.gold.get()) or self.settings["gold"]
         self.settings["storage"] = parse_int(self.storage.get()) or self.settings["storage"]
         self.settings["theme"], self.theme = name, THEMES[name]
+        if self.scene:
+            self.scene.close()
         for child in self.winfo_children():
             child.destroy()
         self._build()
@@ -347,9 +354,24 @@ class App(ctk.CTk):
     def _font(self, size, weight="normal"):
         return ctk.CTkFont(family(self, self.theme), size + self.theme.size, weight)
 
-    def _label(self, parent, text="", size=13, weight="normal", color=None, **kwargs):
+    def _pane(self, parent):
+        """An invisible frame to lay things out in."""
+        if getattr(parent.winfo_toplevel(), "scene", None):
+            return glass.Pane(parent)
+        return ctk.CTkFrame(parent, fg_color="transparent")
+
+    def _picture(self, parent, paint_it, size, back):
+        """A small picture; paint_it(pixels, back) paints it, back=None means see-through."""
+        n = round(size * self._get_window_scaling())
+        if getattr(parent.winfo_toplevel(), "scene", None):
+            return glass.Text(parent, image=paint_it(n, None))
+        return ctk.CTkLabel(parent, text="", height=20, image=ctk.CTkImage(paint_it(n, back), size=(size, size)))
+
+    def _label(self, parent, text="", size=13, weight="normal", color=None, height=18, **kwargs):
+        if getattr(parent.winfo_toplevel(), "scene", None):
+            return glass.Text(parent, text, self._font(size, weight), color or self.theme.text, height=height, **kwargs)
         return ctk.CTkLabel(parent, text=text, font=self._font(size, weight), text_color=color or self.theme.text,
-                            height=18, **kwargs)
+                            height=height, **kwargs)
 
     def _title(self, parent, text):
         return self._label(parent, text.upper() if self.theme.caps else text, 12 if self.theme.caps else 14, "bold",
@@ -360,19 +382,18 @@ class App(ctk.CTk):
         t = self.theme
         card = Surface(self, t, t.card, t.page, line=t.line, shadow=t.shadow)
         card.grid(sticky="nsew", **grid)
-        inside = ctk.CTkFrame(card, fg_color="transparent")
+        inside = self._pane(card)
         inside.pack(fill="both", expand=True, padx=18 + t.inset, pady=16 + t.inset)
         return inside
 
     def _build_header(self):
         t = self.theme
-        head = ctk.CTkFrame(self, fg_color="transparent")
+        head = self._pane(self)
         head.grid(row=0, column=0, columnspan=2, sticky="ew", padx=24, pady=(18, 16 - t.inset))
-        logo = paint_logo(round(46 * self._get_window_scaling()), t, t.page)
-        ctk.CTkLabel(head, text="", image=ctk.CTkImage(logo, size=(46, 46))).pack(side="left", padx=(0, 12))
-        names = ctk.CTkFrame(head, fg_color="transparent")
+        self._picture(head, lambda n, back: paint_logo(n, t, back), 46, t.page).pack(side="left", padx=(0, 12))
+        names = self._pane(head)
         names.pack(side="left")
-        ctk.CTkLabel(names, text=APP_NAME, font=self._font(23, "bold"), text_color=t.text, height=28).pack(anchor="w")
+        self._label(names, APP_NAME, 23, "bold", height=28).pack(anchor="w")
         self._label(names, "Royal Revolt 2 on LDPlayer", 13, color=t.muted).pack(anchor="w")
         self.status_chip = Chip(head, t, t.page)
         self.status_chip.pack(side="right")
@@ -384,7 +405,7 @@ class App(ctk.CTk):
         card = self._card(row=1, column=0, padx=(24 - t.inset, self.gap // 2), pady=(0, 24 - t.inset))
 
         def pair(parent, names, command):
-            row = ctk.CTkFrame(parent, fg_color="transparent")
+            row = self._pane(parent)
             row.pack(fill="x", pady=(6, 0))
             row.grid_columnconfigure(tuple(range(len(names))), weight=1, uniform="pair")
             buttons = {}
@@ -404,7 +425,7 @@ class App(ctk.CTk):
         self.trophies = Select(card, t, command=self._on_trophies)
         self.trophies.pack(fill="x", pady=(6, 0))
 
-        self.hunt_only = ctk.CTkFrame(card, fg_color="transparent")
+        self.hunt_only = self._pane(card)
         self._title(self.hunt_only, "Collect").pack(anchor="w", pady=(space, 0))
         self.collect = pair(self.hunt_only, (ALL, GEMS), lambda n: self._set_hunt("gems_only", n == GEMS))
         self.collect_about = self._label(self.hunt_only, color=t.muted, wraplength=330, justify="left")
@@ -414,10 +435,10 @@ class App(ctk.CTk):
         self._label(self.hunt_only, "\"Farm normally\" uses your Farming settings until the game's next day.", color=t.muted, wraplength=330,
                     justify="left").pack(anchor="w", pady=(8, 0))
 
-        self.farm_only = ctk.CTkFrame(card, fg_color="transparent")
+        self.farm_only = self._pane(card)
         self._title(self.farm_only, "Priority").pack(anchor="w", pady=(space, 0))
         self.priority = pair(self.farm_only, (GOLD, PEARLS), lambda n: self._set_gold(self._priority_gold(n)))
-        row = ctk.CTkFrame(self.farm_only, fg_color="transparent")
+        row = self._pane(self.farm_only)
         row.pack(fill="x", pady=(space, 0))
         row.grid_columnconfigure((0, 1), weight=1, uniform="gold")
         self.storage = Select(row, t, STORAGE_CHOICES, lambda _: self._on_storage(), editable=True)
@@ -447,33 +468,33 @@ class App(ctk.CTk):
 
     def _build_status(self):
         t = self.theme
-        side = ctk.CTkFrame(self, fg_color="transparent")
+        side = self._pane(self)
         side.grid(row=1, column=1, sticky="nsew", padx=(self.gap - self.gap // 2, 24 - t.inset), pady=(0, 24 - t.inset))
         side.grid_columnconfigure(0, weight=1)
         side.grid_rowconfigure(2, weight=1)
-        self.tile_box = ctk.CTkFrame(side, fg_color="transparent")
+        self.tile_box = self._pane(side)
         self.tile_box.grid(row=0, column=0, sticky="ew", padx=t.inset, pady=(t.inset, 0))
         self.tiles = {}
 
         def card(row, pad):
             box = Surface(side, t, t.card, t.page, line=t.line, shadow=t.shadow)
             box.grid(row=row, column=0, sticky="nsew", pady=pad)
-            inside = ctk.CTkFrame(box, fg_color="transparent")
+            inside = self._pane(box)
             inside.pack(fill="both", expand=True, padx=18 + t.inset, pady=14 + t.inset)
             return inside
 
         start = card(1, (12 - t.inset, 0))
         self.start_card = start.master
         self._title(start, "Before you start").pack(anchor="w", pady=(0, 6))
-        self.checks = ctk.CTkFrame(start, fg_color="transparent")
+        self.checks = self._pane(start)
         self.checks.pack(fill="x")
 
         activity = card(2, (self.gap, 0) if not t.inset else (max(0, 14 - 2 * t.inset), 0))
-        bar = ctk.CTkFrame(activity, fg_color="transparent")
+        bar = self._pane(activity)
         bar.pack(fill="x", pady=(0, 8))
         self.log_title = self._title(bar, "Activity")
         self.log_title.pack(side="left")
-        self.views = ctk.CTkFrame(bar, fg_color="transparent")
+        self.views = self._pane(bar)
         self.view_buttons = {}
         for name in VIEWS:
             b = Button(self.views, t, name, lambda n=name: self._show_view(n), height=30, width=88, size=12, weight="normal")
@@ -481,19 +502,23 @@ class App(ctk.CTk):
             self.view_buttons[name] = b
         Button(bar, t, "Open logs folder", self._open_logs, kind="plain", height=30, width=140, size=12,
                weight="normal").pack(side="right")
-        self.log = ctk.CTkTextbox(activity, font=self._font(13), wrap="word", height=60, fg_color=t.log,
-                                  text_color=t.text, corner_radius=8, border_width=0,
+        well, self.log_pad = activity, dict(padx=10, pady=10) if t.glass else {}
+        if t.glass:                         # a text box cannot be see-through: it lies in a dark one
+            well = Surface(activity, t, t.log, t.card, radius=12)
+            well.pack(fill="both", expand=True)
+        self.log = ctk.CTkTextbox(well, font=self._font(13), wrap="word", height=60, fg_color=t.log,
+                                  text_color=t.text, corner_radius=0 if t.glass else 8, border_width=0,
                                   scrollbar_button_color=mix(t.log, t.text, 0.25),
                                   scrollbar_button_hover_color=mix(t.log, t.text, 0.45))
-        self.log.pack(fill="both", expand=True)
+        self.log.pack(fill="both", expand=True, **self.log_pad)
         self.log.tag_config("time", foreground=t.muted)
         tab = round(self._font(13).measure("00:00:00") * self._get_window_scaling()) + 12
         self.log.configure(tabs=tab)
         self.log.tag_config("line", lmargin2=tab)
         self.log.bind("<Configure>", lambda _: self.log.see("end"))
         self.log.configure(state="disabled")
-        self.found = ctk.CTkTextbox(activity, font=self._font(13), wrap="word", height=60, fg_color=t.log,
-                                    text_color=t.text, corner_radius=8, border_width=0,
+        self.found = ctk.CTkTextbox(well, font=self._font(13), wrap="word", height=60, fg_color=t.log,
+                                    text_color=t.text, corner_radius=0 if t.glass else 8, border_width=0,
                                     scrollbar_button_color=mix(t.log, t.text, 0.25),
                                     scrollbar_button_hover_color=mix(t.log, t.text, 0.45))
         self.found.configure(tabs=round(300 * self._get_window_scaling()), state="disabled")
@@ -526,10 +551,10 @@ class App(ctk.CTk):
             b.configure(kind="on" if name == view else "off")
         if view == ACTIVITY_VIEW:
             self.found.pack_forget()
-            self.log.pack(fill="both", expand=True)
+            self.log.pack(fill="both", expand=True, **self.log_pad)
             return
         self.log.pack_forget()
-        self.found.pack(fill="both", expand=True)
+        self.found.pack(fill="both", expand=True, **self.log_pad)
         self.found_lines = None
         self._refresh_found()
 
@@ -585,7 +610,7 @@ class App(ctk.CTk):
             child.destroy()
         self.tiles, count = {}, 0
         for r, names in enumerate(rows):
-            row = ctk.CTkFrame(self.tile_box, fg_color="transparent")     # own columns, so each row is split evenly
+            row = self._pane(self.tile_box)     # own columns, so each row is split evenly
             row.pack(fill="x", pady=(0 if r == 0 else 10, 0))
             row.grid_columnconfigure(tuple(range(len(names))), weight=1, uniform="tile")
             for c, name in enumerate(names):
@@ -595,8 +620,8 @@ class App(ctk.CTk):
                 n = len(names)              # 10 between tiles, shared so that all come out equally wide
                 tile.grid(row=0, column=c, sticky="ew", padx=(10 * c / n, 10 * (n - 1 - c) / n))
                 self._label(tile, name, 12, color=t.muted).pack(anchor="w", padx=14, pady=(10, 0))
-                value = ctk.CTkLabel(tile, text=self.values.get(name, "–"), font=self._font(21, "bold"), height=28,
-                                     text_color=getattr(t, VALUE_COLOR.get(name.split()[0], "text")))
+                value = self._label(tile, self.values.get(name, "–"), 21, "bold", height=28,
+                                    color=getattr(t, VALUE_COLOR.get(name.split()[0], "text")))
                 value.pack(anchor="w", padx=14, pady=(0, 9))
                 self.tiles[name] = value
 
@@ -658,10 +683,9 @@ class App(ctk.CTk):
         for child in self.checks.winfo_children():
             child.destroy()
         for (mark, color), text in lines:
-            row = ctk.CTkFrame(self.checks, fg_color="transparent")
+            row = self._pane(self.checks)
             row.pack(fill="x", pady=1)
-            picture = paint_mark(mark, round(16 * self._get_window_scaling()), color, t.card)
-            ctk.CTkLabel(row, text="", height=20, image=ctk.CTkImage(picture, size=(16, 16))).pack(side="left", padx=(0, 8))
+            self._picture(row, lambda n, back, m=mark, c=color: paint_mark(m, n, c, back), 16, t.card).pack(side="left", padx=(0, 8))
             self._label(row, text, 13, color=t.bad if mark == "cross" else None).pack(side="left")
         return ld_ok, ocr_ok
 

@@ -45,6 +45,7 @@ app.py                  entry point: control panel, or --supervisor / --bot (use
 src/gui.py              control panel (CustomTkinter): mode, limits, Start/Stop, live log, stats
 src/themes.py           the panel's five themes (colors, fonts, edge shapes)
 src/widgets.py          painted cards, buttons, drop-downs, theme picker (Pillow)
+src/glass.py            light and see-through cards of the Studio theme (paints the whole window as one picture)
 src/paths.py            ROOT (repo or exe folder), LOCK_DIR, bundled Tesseract, child command lines
 src/stats.py            gold / pearls the bot earned, in total and per hour
 src/bot.py              RR2Bot: state machine, interrupts, logs

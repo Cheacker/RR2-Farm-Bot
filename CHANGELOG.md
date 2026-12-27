@@ -9,6 +9,7 @@
 - You see how many treasures it collected, how many per hour and today, and a list of everything it won in this run and today.
 - When the day's treasures run dry the bot can switch to normal farming on its own, and back the next day. You can turn that off.
 - "Only gems": the king goes to gems and avoids the other treasures, so more of the daily limit is gems.
+- The Studio theme has a new look: a glowing background, see-through cards and shining buttons.
 - Free chest video: the bot also handles ads whose screen is almost black or white.
 - The download is bigger (about 165 MB), because it now contains the model that finds the treasures.
 
