@@ -4,7 +4,6 @@ read-out. Used by RR2Bot when started with --mode treasure.
 Goal (user, 2026-11-26): destroy as many towers as possible; reaching the castle
 counts as success, dying at the castle is normal (the treasure set has no resistance).
 """
-import csv
 import json
 import math
 import os
@@ -308,6 +307,7 @@ class TreasureMap:
     BAR = (430, 22, 1165, 46)
     SAME = 10               # px: a dot keeps its place; half covered it seems to shift a little
     HIDDEN = 20             # px: this near, the king's icon covers a dot
+    GATE = 450              # nothing drops left of here: what looks like a dot there is none
     GONE = 3                # frames without the dot before it counts as picked up
     BEHIND = 25             # px he must be past a dot before he turns back for it
     BEYOND = (5, 20)        # px he walks past it on the first / second way back
@@ -319,6 +319,7 @@ class TreasureMap:
 
     def __init__(self):
         self.dots, self.goal, self.goal_t, self.log = [], None, 0, []
+        self.dropped = self.picked = 0      # treasures of this match
 
     @classmethod
     def read(cls, screen):
@@ -330,16 +331,26 @@ class TreasureMap:
                 if st[i][cv2.CC_STAT_AREA] >= 70 and st[i][cv2.CC_STAT_HEIGHT] >= 12]
 
     def update(self, xs, king):
-        for d in self.dots:
-            near = [x for x in xs if abs(x - d["x"]) <= self.SAME]
-            if near:
-                xs = [x for x in xs if x not in near]
+        xs, pairs = list(xs), sorted((abs(x - d["x"]), i, x) for i, d in enumerate(self.dots) for x in xs)
+        found = {}
+        for off, i, x in pairs:     # each dot takes the nearest one of its own: two treasures can lie close together
+            if off <= self.SAME and i not in found and x in xs:
+                found[i] = x
+                xs.remove(x)
+        for i, d in enumerate(self.dots):
+            if i in found:
+                d["x"] = found[i]       # half covered at first, it shifts by up to 12 px as it comes free
                 d["seen"], d["miss"] = d["seen"] + 1, 0
+                self.dropped += d["seen"] == 2
             elif king is not None and abs(king - d["x"]) > self.HIDDEN:     # no king = the bar is unreadable
                 d["miss"] += 1
+        self.picked += sum(d["miss"] >= self.GONE and d["seen"] >= 2 for d in self.dots)
         self.dots = [d for d in self.dots if d["miss"] < self.GONE]
-        if king is not None:
-            self.dots += [{"x": x, "seen": 1, "miss": 0, "tries": 0} for x in xs]
+        self.dots += [{"x": x, "seen": 1, "miss": 0, "tries": 0} for x in xs if x > self.GATE]
+
+    def collected(self):
+        """Treasures picked up so far; at the end of a match also the ones that had just vanished from the bar."""
+        return self.picked + sum(d["seen"] >= 2 and d["miss"] > 0 for d in self.dots)
 
     def _time_for(self, x, king, elapsed):
         way = max(0, king - x) + PathFollower.END_X - x
@@ -393,6 +404,8 @@ class PathFollower:
     Keep the heading while it advances, otherwise try the nearest untried heading
     (±45°, ±90°, ..., reversing last). Every card is cast before the first step. At the castle the finger is lifted and only
     spells are cast. Troops/spells/archers are spammed by key all match.
+    gems_only: he walks to gems alone, never back, and leans away from the other treasures in his way, because every
+    treasure he touches counts for the daily limit.
     With a TreasureDetector he leaves the path for treasures (TreasureSeeker) and goes on afterwards, and
     turns back for the ones he left behind (TreasureMap)."""
 
@@ -406,9 +419,10 @@ class PathFollower:
     REACH = (350, 150, 1170, 600)         # finger area of a detour: no button inside
     ON_IT, TAP = 25, 0.08                 # px, s: see _go()
     LAST = 230                            # px: from here he gets there before the next frame is acted on
+    LANE, AHEAD, LEAN = 130, 330, 35      # px, px, degrees: gems_only, see _around()
     HURT = 0.8                            # health below this: heal now, he can lose half of it in one second
 
-    def __init__(self, touch, vision, detector=None):
+    def __init__(self, touch, vision, detector=None, gems_only=False):
         self.t, self.v = touch, vision
         self.heading, self.tried, self.last_x, self.n = 90, [], None, 0
         self.max_x = None
@@ -418,6 +432,8 @@ class PathFollower:
         self.seeker = TreasureSeeker()
         self.last_step = 0
         self.no_icon = 0        # frames in a row without the king's icon on the top bar
+        self.gems_only = gems_only and self.detector is not None
+        self.others = []        # gems_only: the treasures to walk around, from the last frame
         self.walk = Walk()
         self.map = TreasureMap()
         self.way = 1            # 1 = to the castle, -1 = back for a treasure
@@ -466,10 +482,24 @@ class PathFollower:
 
     def _target(self, a):
         r = math.radians(a)
+        if self.gems_only:
+            r = self._around(r)
         x = self.CENTER[0] + self.RADIUS * math.cos(r)
         y = self.CENTER[1] - self.RADIUS * math.sin(r)
         x1, y1, x2, y2 = self.SAFE
         return int(min(x2, max(x1, x))), int(min(y2, max(y1, y)))
+
+    def _around(self, r):
+        """Heading r (radians), turned a little away from the nearest treasure lying in the way."""
+        kx, ky = TreasureSeeker.KING
+        ux, uy = math.cos(r), -math.sin(r)
+        near = None
+        for x, y in self.others:
+            ahead = (x - kx) * ux + (y - ky) * uy
+            side = (x - kx) * uy - (y - ky) * ux        # > 0: on his left
+            if 0 < ahead <= self.AHEAD and abs(side) <= self.LANE and (near is None or ahead < near[0]):
+                near = ahead, side
+        return r if near is None else r + math.radians(-self.LEAN if near[1] > 0 else self.LEAN)
 
     @staticmethod
     def _adiff(a, b):
@@ -515,7 +545,7 @@ class PathFollower:
                 self.t.keys("67w")
         if self.detector:
             self.map.update(self.map.read(screen), x)
-            way = -1 if self.map.back(x, now - (self.start_t or now)) else 1
+            way = -1 if not self.gems_only and self.map.back(x, now - (self.start_t or now)) else 1
             if way != self.way:     # turn round
                 self.way, self.heading, self.tried, self.last_x = way, (self.heading + 180) % 360, [], None
                 self.settle = 1
@@ -527,6 +557,9 @@ class PathFollower:
                 print(f"[TREASURE] treasure model failed, walking the path only: {e}")
                 self.detector.broken = True
                 self.detector, spots = None, []
+            if self.gems_only:
+                before, self.others = bool(self.others), [s[:2] for s in spots if s[3] == "other"]
+                spots = [s for s in spots if s[3] == "gem"]
             spot = self.seeker.update(spots, frame_t or now, self.walk)
             if spot:
                 there = self._go(spot, frame_t or now)
@@ -543,6 +576,8 @@ class PathFollower:
                     return
                 self._hold(*self._target(self.heading))     # on along the path without a stop
                 return
+            if self.gems_only and not due and not self.at_castle and self.t.is_down and (self.others or before):
+                self._hold(*self._target(self.heading))     # round the ones in the way, then straight on again
             if was is not None:                         # detour just ended: back to the path at once
                 due, self.last_step = True, now
         if not due:
@@ -584,37 +619,6 @@ class PathFollower:
         self._hold(*self._target(self.heading))
 
 
-def read_hidden_treasures(vision, screen):
-    """OCR the 'Hidden Treasures' rows of the result screen. The panel scrolls itself
-    to the bottom, so rows are read from the last one (just above CONTINUE, y≈631,
-    92 px apart) upwards, until the section title or the panel's top clip (y≈385).
-    Returns row strings, e.g. ["gargoyle: carnage (level 1) +1", "+320"]; [] if the
-    match dropped nothing."""
-    title = vision.find_template(screen, "text_hidden_treasures", threshold=0.80)
-    if not title and vision.find_template(screen, "icon_result_gold", threshold=0.80):
-        return []        # gold row sits where treasure rows would be: nothing dropped
-    top = title[1] + 40 if title else 400   # 3+ rows push the title out of view
-    rows = []
-    y = 631
-    while y > top:
-        text = vision.read_region_text(screen, 920, y - 30, 1290, y + 30).strip()
-        if text:
-            rows.append(text)
-        y -= 92
-    if any("%" in r for r in rows):
-        return []        # the destruction bar and the gold row: the panel holds no treasures
-    return rows[::-1]
-
-
-def write_treasure_row(path, row):
-    new = not os.path.exists(path)
-    with open(path, "a", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
-        if new:
-            w.writerow(["time", "base", "trophies", "outcome", "king_x_max", "match_s", "treasures"])
-        w.writerow(row)
-
-
 class FrameRecorder:
     """Saves every in-match frame of treasure mode as JPEG (training data for the
     treasure detector): logs/treasure_frames/<match>/<seconds>_<kingx>.jpg.
@@ -640,6 +644,8 @@ class FrameRecorder:
 
     def start(self, tag):
         self.t0 = time.time()
+        if not self.root:       # not asked for (--save-frames)
+            return
         self.dir = os.path.join(self.root, f"{time.strftime('%Y%m%d_%H%M%S')}_{tag}")
         if self._used() >= self.MAX_BYTES:
             if not self.full:

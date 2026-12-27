@@ -147,15 +147,14 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   werewolves at the gate, his troops behind him and the heal cooling. No heal helps there.
 - Known limit (user, 2026-11-26): the king walks along the path **edge**, so treasures dropped in the middle are
   missed (about half). The detours below are the answer to that.
+- Favorites lists active players first: `btn_fav_inactive` (gray swords) in view = end of the list, no more scrolling (user, 2026-12-27).
 - After the victory the top bar disappears: no key or touch from then on, it would skip the result screen (its treasures
   were lost, and the CONTINUE tap hit a chest). An unread result is written as `?`.
 
 ### Treasure detours (2026-12-25)
 
-- `src/treasure_detect.py`: `s960` as OpenVINO FP16 in `models/treasure.xml/.bin` (**gitignored, local only**), run on every
-  in-match frame: GPU, else CPU. Needs the `treasure` dependency group (`uv run --group treasure python src/bot.py --mode
-  treasure`). Without model or package the bot walks the path as before. The packaged app has neither, and the panel has
-  no treasure mode. Make the files from an Ultralytics OpenVINO export with `ov.save_model(..., compress_to_fp16=True)`.
+- `src/treasure_detect.py`: `s960` as OpenVINO FP16 in `models/treasure.xml/.bin` (in git and in the app since 2026-12-27),
+  run on every in-match frame: GPU, else CPU. Without the model the bot walks the path as before. Make the files from an Ultralytics OpenVINO export with `ov.save_model(..., compress_to_fp16=True)`.
   The repo is AGPL-3.0 since 2026-12-27 (user), because Ultralytics counts trained models as AGPL-3.0; third parties in `NOTICE`.
 - `Walk` (finger commands -> where the king went), `TreasureSeeker` (which spot, for how long), `PathFollower._go` (tap).
 - **How the king moves (measured):** finger held = he walks on and never stops; a tap, even 60 ms = he walks to that point
@@ -204,6 +203,25 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
 - `result.json` of a match lists its detours (`end`, distances, seconds); "picked up" there means "disappeared next to the
   king" and is too optimistic; `went_back` and `left_behind` come from the bar. Test scripts: `dataset/detour/` (local
   only): `match_test.py`, count with `per.py <frames folder>`.
+
+### Rewards, daily limit, farming fallback, gems only (2026-12-27)
+
+- **Daily limit:** 80 since March 2024 (official patch note). It counts **collected** treasures, not dropped ones: drops
+  faded out after 59-65 collected on 25, 26 and 27 December, while 66 to ~176 had dropped. It fades (0.4 per match), it
+  does not stop. The day changes between 20:12 and 00:11 UTC; midnight UTC is assumed (`treasure_log.day_start`).
+- Pace before the limit: 4-5 drops and ~5 collected per match, ~110 an hour, so a day's treasures take 35-45 minutes.
+- **Result list:** the panel shows three rows and scrolls to its end; gems, food and pearls stand on top and used to go
+  unread. `RR2Bot._read_treasures` reads from the end upwards, dragging the list down until the title shows;
+  `rewards.merge` joins the views by comparing row pictures. The "+" is cut off before OCR (it was read as a 4).
+- `TreasureMap.dropped` / `collected()` count the dots of the top bar; amounts come from the result list.
+- **`--farm-when-dry`** (`_choose_mode`, asked at HOME before every match): the last 5 treasure matches of today dropped 3 or
+  fewer in total -> normal farming until the next day; no favorite to attack -> farming for 30 min. The decision comes
+  from `treasures.csv`, so it survives a restart of the bot.
+- **`--gems-only`:** gems are ~4.5 % of the treasures, 12-60 gems each. `TreasureDetector.is_gem` (linear classifier on colors and
+  edges of the box, `models/gem.npz`) found 71 of 78 with 12 false of 1,926 on matches it was not trained on; training
+  script `dataset/gem/train_gem.py` (local). The king goes to gems only, never back, and `_around` turns his heading 35
+  degrees away from another treasure in his way. He still walks over some of them.
+- Frames and result screens are saved only with `--save-frames` (8 GB of pictures are nothing for a player's PC).
 
 ### Treasure detection (data stage, 2026-11-28)
 
@@ -377,7 +395,9 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
 - Requirements stated in the README come from the code: `btn_archer` (boosted Archer card, pink glow) is the
   match-start anchor, so a boosted Archer in troop slot 1 is required; ATTACK_PREP taps gear set 3 (farm) or 2
   (treasure).
-- Treasure mode is command line only (`--mode treasure`); the panel offers Farming and Drop trophies (2026-12-19).
+- **Treasures mode** (2026-12-27): "Doing now" and the activity lines tell when the bot switches to farming and back. "This run"
+  and "Today" replace the activity list with the summed rewards. The "Before you start" card hides while it runs.
+- The app carries OpenVINO without its NPU parts and the readers for other model formats (`build.ps1`): zip 165 MB, was 116.
 - **Gold storage** (user's rule, 2026-12-19): the player enters the storage size in the panel (2M-28M); "Melt above"
   can be at most 1M below it, and "Prioritize gold" means exactly that. A full storage reads exactly its size (28,000,000 in 109 rows), so
   `gold == --storage` once means full: the bot melts for the rest of the run, whatever gold does later. Guessing a full

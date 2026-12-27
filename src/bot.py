@@ -14,8 +14,9 @@ from vision import VisionInterpreter, FULL
 from player_db import PlayerDB
 from paths import ROOT as ROOT_DIR, LOG_DIR, LOCK_DIR, TEMPLATE_DIR, EXIT_DONE
 from treasure_detect import TreasureDetector
-from treasure import (TreasureBases, PathFollower, FrameRecorder, read_hidden_treasures, write_treasure_row,
-                      FAV_ROW_TROPHIES, FAV_ROW_NAME)
+from treasure import TreasureBases, PathFollower, FrameRecorder, FAV_ROW_TROPHIES, FAV_ROW_NAME
+import rewards
+import treasure_log
 
 FAIL_DEBUG_DIR = os.path.join(ROOT_DIR, "fail_debug")
 os.makedirs(FAIL_DEBUG_DIR, exist_ok=True)
@@ -26,9 +27,9 @@ os.makedirs(LOG_DIR, exist_ok=True)
 MATCHES_CSV    = os.path.join(LOG_DIR, "matches.csv")   # one row per finished match
 EVENTS_CSV     = os.path.join(LOG_DIR, "events.csv")    # restarts, popups, recoveries
 HEARTBEAT_PATH = os.path.join(LOG_DIR, "heartbeat.txt") # watched by supervisor.py
-TREASURES_CSV  = os.path.join(LOG_DIR, "treasures.csv") # treasure mode: one row per match
-TREASURE_SHOTS = os.path.join(LOG_DIR, "treasure_results")  # result screens (catalog material)
-TREASURE_FRAMES = os.path.join(LOG_DIR, "treasure_frames")  # every in-match frame (training data)
+TREASURE_SHOTS = os.path.join(LOG_DIR, "treasure_results")  # --save-frames: result screens (catalog material)
+TREASURE_FRAMES = os.path.join(LOG_DIR, "treasure_frames")  # --save-frames: every in-match frame (training data)
+NO_TARGET_FARM = 30 * 60    # s of normal farming when no favorite base can be attacked
 HEARTBEAT_EVERY = 2  # seconds between heartbeat writes
 VIDEO_EVERY     = 32 * 60  # seconds between two free chests for a video
 VIDEO_RETRY     = 5 * 60   # the game had no ad: look again after this long...
@@ -158,7 +159,8 @@ class State:
 class RR2Bot:
     def __init__(self, port=21503, template_dir=None, trophy_filter=600, melt_threshold=1_000_000,
                  drop_trophies=False, ld_index=0, ldconsole=None, capture_inactives=False,
-                 mode="farm", treasure_max_trophies=2000, drop_to=None, storage=None):
+                 mode="farm", treasure_max_trophies=2000, drop_to=None, storage=None,
+                 farm_when_dry=False, gems_only=False, save_frames=False):
         # Skip ADBController's own connect-on-init: connecting before the startup
         # restart even runs is wasted work whose result gets thrown away the
         # instant the restart happens -- only try after the restart completes.
@@ -237,10 +239,14 @@ class RR2Bot:
         self._hour_events        = 0
         self.db = PlayerDB()
         # Treasure mode (--mode treasure): favorite bases instead of the trophy list
-        self._mode               = mode
+        self._mode               = mode   # what is played right now
+        self._hunting            = mode == "treasure"     # treasure mode was asked for
+        self._farm_when_dry      = farm_when_dry          # farm normally while there is nothing to hunt
+        self._gems_only          = gems_only
+        self._farm_until         = 0      # normal farming until then, no favorite could be attacked
         self._treasure_max       = treasure_max_trophies
         self.bases               = TreasureBases() if mode == "treasure" else None
-        self.frames              = FrameRecorder(TREASURE_FRAMES) if mode == "treasure" else None
+        self.frames              = FrameRecorder(TREASURE_FRAMES if save_frames else None) if mode == "treasure" else None
         self.treasures           = TreasureDetector.load() if mode == "treasure" else None
         self._follower           = None
         self._target_base        = None   # (base id, trophies) being attacked
@@ -690,6 +696,7 @@ class RR2Bot:
                 print(f"[HOME] Match #{self._match_count} — collecting all resources...")
                 self.adb.tap(*COLLECT_ALL_RESOURCES)
                 time.sleep(0.5)
+            self._choose_mode()
             if self._mode == "treasure":
                 print("[HOME] Forge icon found, opening Community (treasure mode)...")
                 self.adb.tap(*COMMUNITY_BTN_COORDS)
@@ -993,6 +1000,8 @@ class RR2Bot:
         might be online, try again later" guess, not "this matchup can never work")."""
         if self._mode == "treasure":
             print(f"[ATTACK_PREP] {reason} — back to Favorites")
+            if self._target_base:       # usually over in a minute or two: another base meanwhile
+                self.bases.mark_busy(self._target_base[0], seconds=3 * 60)
             self.adb.tap(*GREEN_BACK_COORDS)
             self._target_base = None
             self._fav_reset()
@@ -1470,6 +1479,25 @@ class RR2Bot:
                 time.sleep(1.5)
 
     # ── Treasure mode ─────────────────────────────────────────────────────────
+    def _choose_mode(self):
+        """Treasure mode with --farm-when-dry: normal farming once the day's treasures have run dry (or while no
+        favorite can be attacked), and back to hunting afterwards. Asked before every match."""
+        if not self._hunting or not self._farm_when_dry:
+            return
+        dry, waiting = treasure_log.ran_dry(), time.time() < self._farm_until
+        mode = "farm" if dry or waiting else "treasure"
+        if mode == self._mode:
+            return
+        self._mode = mode
+        self.adb.capture_pace = CAPTURE_PACE
+        if mode == "treasure":
+            self._event("treasure_hunt", "hunting for treasures again")
+        elif dry:
+            self._event("treasure_dry", f"{treasure_log.DRY_MATCHES} matches with next to no treasures: farming until "
+                                        "the next day of the game")
+        else:
+            self._event("treasure_farm", f"no favorite to attack: farming for {NO_TARGET_FARM // 60} min")
+
     def _treasure_nav_failed(self, where):
         """Navigation lost: close whatever is open and start over from HOME."""
         self._event("treasure_nav_lost", where)
@@ -1534,7 +1562,9 @@ class RR2Bot:
         self._nav_miss = 0
         rows = []
         buttons = self.vision.find_multiple_templates(screen, "btn_fav_attack", threshold=0.80)
-        if not buttons and self._fav_empty < 10:
+        # active players come first in the list: from the first inactive one on, nobody can be attacked
+        inactive = self.vision.find_template(screen, "btn_fav_inactive", threshold=0.90)
+        if not buttons and not inactive and self._fav_empty < 10:
             self._fav_empty += 1    # the title shows before the rows have loaded: look again
             time.sleep(1)
             return
@@ -1565,7 +1595,7 @@ class RR2Bot:
             and (m.get("trophies") or 99999) <= self._treasure_max
             and m.get("last_attack", 0) < self.bases.last_attack(pick[0])
             for bid, m in self.bases.meta.items())
-        at_end = (view == self._fav_last_view or not view) or self._fav_scrolls >= 8
+        at_end = bool(inactive) or view == self._fav_last_view or not view or self._fav_scrolls >= 8
         if pick and (forced or not older_elsewhere or at_end):
             bid, trophies, x, y = pick
             print(f"[FAVORITES] Attacking base {bid} ({trophies} trophies)")
@@ -1593,9 +1623,14 @@ class RR2Bot:
             return
         if at_end:
             self._fav_force = None
-            self._event("treasure_no_target", f"no active favorite ≤ {self._treasure_max} trophies; waiting 10 min")
+            wait = "farming meanwhile" if self._farm_when_dry else "waiting 10 min"
+            self._event("treasure_no_target", f"no active favorite ≤ {self._treasure_max} trophies; {wait}")
             self.adb.tap(*POPUP_CLOSE_COORDS)
-            self._sleep(10 * 60)
+            if self._farm_when_dry:
+                self._farm_until = time.time() + NO_TARGET_FARM
+                time.sleep(2)
+            else:
+                self._sleep(10 * 60)
             self.state = State.HOME
             return
         self._fav_seen.update(view)
@@ -1605,11 +1640,38 @@ class RR2Bot:
         self.adb.swipe(800, 750, 800, 450, 800)
         time.sleep(1.5)
 
+    def _read_treasures(self):
+        """The whole "Hidden Treasures" list of the result screen, read from its end upwards: three rows show at a time.
+        [] when the match brought none, None when it could not be read."""
+        rows = []       # (picture, reward), top to bottom
+        x = (rewards.PANEL[0] + rewards.PANEL[2]) // 2
+        for look in range(8):
+            screen = self.adb.current_screen()
+            if screen is None or not self.vision.find_template(screen, "btn_continue", threshold=0.95):
+                break
+            if look == 0 and self.frames.root:
+                os.makedirs(TREASURE_SHOTS, exist_ok=True)
+                cv2.imwrite(os.path.join(TREASURE_SHOTS, f"{time.strftime('%Y%m%d_%H%M%S')}.png"), screen)
+            title = self.vision.find_template(screen, "text_hidden_treasures", threshold=0.80)
+            if not title and self.vision.find_template(screen, "icon_result_gold", threshold=0.80):
+                return [item for _, item in rows]       # the gold row and no title: nothing dropped
+            view = [(screen[a:b, rewards.PANEL[0]:rewards.PANEL[2]], (a, b)) for a, b in rewards.find_rows(screen)
+                    if not title or a > title[1]]
+            known = len(rows)
+            merged = rewards.merge([p for p, _ in view], [p for p, _ in rows])
+            new = view[:len(merged) - known]
+            rows = [(p, rewards.read_row(self.vision, screen, *at)) for p, at in new] + rows
+            if title:
+                return [item for _, item in rows]
+            self.adb.swipe(x, 430, x, 590, 700)     # slow: a fling would skip rows
+            time.sleep(0.8)
+        return [item for _, item in rows] or None
+
     def _start_treasure_match(self):
         bid = self._target_base[0] if self._target_base else None
         if bid:
             self.bases.attacked(bid)
-        self._follower = PathFollower(self.adb.touch(), self.vision, self.treasures)
+        self._follower = PathFollower(self.adb.touch(), self.vision, self.treasures, self._gems_only)
         self._follower.start()
         self.adb.capture_pace = 0       # every frame counts for the detours
         self.frames.start(bid or "unknown")
@@ -1622,7 +1684,7 @@ class RR2Bot:
         now = time.time()
         f = self._follower
         if f is None:   # e.g. resynced into a running match: just take over
-            self._follower = f = PathFollower(self.adb.touch(), self.vision, self.treasures)
+            self._follower = f = PathFollower(self.adb.touch(), self.vision, self.treasures, self._gems_only)
             f.start()
             self.adb.capture_pace = 0
             self._in_game_start = self._in_game_start or now
@@ -1638,22 +1700,25 @@ class RR2Bot:
             if self._match_outcome is None:
                 self._match_outcome = "castle" if f.reached else "finished"
             time.sleep(3)   # reward counters animate; the panel scrolls to the treasures
-            res = self.adb.current_screen()
-            still = res is not None and self.vision.find_template(res, "btn_continue", threshold=0.95)
-            treasures = read_hidden_treasures(self.vision, res) if still else ["?"]     # "?" = not read
-            if res is not None:
-                os.makedirs(TREASURE_SHOTS, exist_ok=True)
-                cv2.imwrite(os.path.join(TREASURE_SHOTS, f"{time.strftime('%Y%m%d_%H%M%S')}.png"), res)
+            items = self._read_treasures()
             bid, trophies = self._target_base or ("?", "")
+            dropped, collected = f.map.dropped, f.map.collected()
+            if items is not None:       # the list is exact for runes; gems and pearls of a match are added up in one row
+                listed = sum(i["amount"] if i["kind"].startswith("rune") else 1 for i in items)
+                collected = max(collected, listed) if items else 0
+                dropped = max(dropped, collected)
             try:
-                write_treasure_row(TREASURES_CSV, [time.strftime("%Y-%m-%d %H:%M:%S"), bid, trophies,
-                                                   self._match_outcome, f.max_x or "",
-                                                   f"{now - self._in_game_start:.0f}", " | ".join(treasures)])
+                treasure_log.write_match(bid, trophies, self._match_outcome, f.max_x or "", now - self._in_game_start,
+                                         items, dropped, collected)
             except OSError as e:
                 print(f"[TREASURE] csv write failed: {e}")
-            self.frames.finish(treasures, self._match_outcome, f.seeker.log, f.map)
-            print(f"[TREASURE] base {bid}: {self._match_outcome}, treasures: {treasures or 'none'}")
-            if still or res is None:    # else the screen has moved on: the tap would hit a chest
+            self.frames.finish(items, self._match_outcome, f.seeker.log, f.map)
+            print(f"[TREASURE] base {bid}: {self._match_outcome}, collected {collected} of {dropped} treasures")
+            for item in items or []:
+                print(f"[TREASURE] reward: {item['name']} +{item['amount']}")
+            res = self.adb.current_screen()
+            cont = res is not None and self.vision.find_template(res, "btn_continue", threshold=0.95)
+            if cont:                    # else the screen has moved on: the tap would hit a chest
                 self.adb.tap(*cont)
             self._in_game_start = 0
             self.state = State.CHAMBER_OF_FORTUNE
@@ -1969,6 +2034,13 @@ def main(argv=None):
                              "with gear set 2 and walk the king along the path to collect treasures")
     parser.add_argument("--treasure-max-trophies", type=int, default=2000,
                         help="treasure mode: only favorites at or below this many trophies (default 2000)")
+    parser.add_argument("--farm-when-dry", action="store_true",
+                        help="treasure mode: farm normally once the day's treasures have run dry or no favorite can "
+                             "be attacked")
+    parser.add_argument("--gems-only", action="store_true",
+                        help="treasure mode: walk to gems only and around the other treasures, to save the daily limit")
+    parser.add_argument("--save-frames", action="store_true",
+                        help="treasure mode: keep every match frame and result screen (training data, up to 8 GB)")
     parser.add_argument("--capture-inactives", action="store_true",
                         help="Collection mode: stays on the attack-prep screen rerolling opponents "
                              "forever via the static 'New Opponent' button, saving a screenshot to "
@@ -2009,7 +2081,8 @@ def main(argv=None):
                  ld_index=args.ld_index, ldconsole=ldconsole,
                  capture_inactives=args.capture_inactives,
                  mode=args.mode, treasure_max_trophies=args.treasure_max_trophies, drop_to=args.drop_to,
-                 storage=args.storage)
+                 storage=args.storage, farm_when_dry=args.farm_when_dry, gems_only=args.gems_only,
+                 save_frames=args.save_frames)
     bot.loop()
     if bot.target_reached:
         sys.exit(EXIT_DONE)     # supervisor.py: finished, don't restart

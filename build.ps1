@@ -9,11 +9,19 @@ if (-not (Test-Path "$TesseractDir\tesseract.exe")) { throw "Tesseract not found
 
 uv sync
 uv run pyinstaller --noconfirm --clean --onedir --console --name RR2Bot `
-    --distpath $Out --icon docs\app.ico --paths src --collect-data customtkinter app.py
+    --distpath $Out --icon docs\app.ico --paths src --collect-data customtkinter --collect-all openvino app.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
 
 $app = "$Out\RR2Bot"
 Copy-Item En_Templates "$app\En_Templates" -Recurse -Force
+New-Item -ItemType Directory -Force "$app\models" | Out-Null
+Copy-Item models\treasure.xml, models\treasure.bin, models\gem.npz "$app\models" -Force
+# OpenVINO only has to run the treasure model on the graphics card or the processor: leave out the rest (170 MB)
+$ov = "$app\_internal\openvino"
+Remove-Item "$ov\libs\*.lib", "$ov\libs\*npu*", "$ov\include", "$ov\cmake" -Recurse -Force -ErrorAction SilentlyContinue
+foreach ($f in "onnx", "tensorflow", "tensorflow_lite", "pytorch", "gguf", "paddle", "jax") {
+    Remove-Item "$ov\libs\openvino_${f}_frontend.dll" -Force -ErrorAction SilentlyContinue
+}
 New-Item -ItemType Directory -Force "$app\tesseract\tessdata" | Out-Null
 Copy-Item "$TesseractDir\tesseract.exe", "$TesseractDir\*.dll" "$app\tesseract" -Force
 Copy-Item "$TesseractDir\doc" "$app\tesseract\doc" -Recurse -Force    # Tesseract's license (Apache 2.0)

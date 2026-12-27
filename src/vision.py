@@ -71,6 +71,7 @@ DEFAULT_REGIONS = {
     "card_leaderboard":      (0, 180, 1600, 290),   # card position varies with the swipe
     "title_favorites":       (0, 20, 620, 150),
     "btn_fav_attack":        (1340, 190, 1490, 870),
+    "btn_fav_inactive": (1340, 190, 1490, 870),
     "icon_king_progress":    (420, 8, 1200, 60),     # top progress bar, moves right
     "text_hidden_treasures": (850, 350, 1300, 700),
     "icon_result_gold":      (820, 480, 960, 600),

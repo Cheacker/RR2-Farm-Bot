@@ -17,12 +17,29 @@ CONF = 0.4          # 188 of 263 spots with ~40 false ones on the held-out bases
 IOU = 0.7
 TREASURE, SPARK, BEAM = 0, 1, 2
 HUD = ((0, 0, 400, 140), (1210, 0, 1600, 200))  # portraits and boost cards: false alarms sit on them
+GEM_MODEL = os.path.join(ROOT, "models", "gem.npz")     # weights of a linear classifier on gem_features()
+GEM_SURE = 0.8
 MERGE = 60          # px: a treasure and the foot of its beam are one spot
+
+
+def gem_features(crop):
+    """Numbers that tell gems (pale pink-violet, pointed) from pearls (deep violet balls), runes and the rest: the colors
+    of a 5x5 grid and the edges."""
+    grid = cv2.resize(crop, (5, 5), interpolation=cv2.INTER_AREA).astype(np.float32)
+    total = grid.sum(2, keepdims=True) + 30
+    gray = cv2.cvtColor(cv2.resize(crop, (32, 32), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY).astype(np.float32)
+    dx, dy = cv2.Sobel(gray, cv2.CV_32F, 1, 0), cv2.Sobel(gray, cv2.CV_32F, 0, 1)
+    turn = ((np.arctan2(dy, dx) % np.pi) / np.pi * 8).astype(int) % 8      # direction of the edge, 8 steps
+    cell = np.arange(32) // 8
+    edges = np.bincount(((cell[:, None] * 4 + cell) * 8 + turn).ravel(), np.hypot(dx, dy).ravel(), 128).reshape(16, 8)
+    edges /= np.linalg.norm(edges, axis=1, keepdims=True) + 100
+    return np.concatenate([(grid / total).ravel() * 3, total.ravel() / 400, edges.ravel()]).astype(np.float32)
 
 
 class TreasureDetector:
     def __init__(self, compiled, device):
         self._net, self.device = compiled, device
+        self._gem = np.load(GEM_MODEL) if os.path.exists(GEM_MODEL) else None
         self.broken = False     # set after a failure in a match: not used again in this run
 
     @classmethod
@@ -79,15 +96,28 @@ class TreasureDetector:
                 found.append((int(c), float(score[i[j]]), box, foot))
         return sorted(found, key=lambda d: -d[1])
 
+    def is_gem(self, crop):
+        if self._gem is None:
+            return False
+        return bool(1 / (1 + np.exp(-(gem_features(crop) @ self._gem["w"] + self._gem["b"]))) >= GEM_SURE)
+
     def spots(self, frame, conf=CONF):
-        """[(x, y, score)]: places to walk to, i.e. treasures and beam feet, merged."""
+        """[(x, y, score, kind)]: places to walk to, i.e. treasures and beam feet, merged. Kind: "gem", "other", or
+        None for a beam whose treasure can't be seen."""
         out = []
         for c, s, (x1, y1, x2, y2), foot in self.detect(frame, conf):
             if c == SPARK:
                 continue
             x, y = ((x1 + x2) / 2, (y1 + y2) / 2) if c == TREASURE else foot
+            kind = None
+            crop = frame[max(0, int(y1)):int(y2), max(0, int(x1)):int(x2)]
+            if c == TREASURE and min(crop.shape[:2]) >= 10:
+                kind = "gem" if self.is_gem(crop) else "other"
             if any(x1 <= x <= x2 and y1 <= y <= y2 for x1, y1, x2, y2 in HUD):
                 continue
-            if all(np.hypot(x - a, y - b) > MERGE for a, b, _ in out):
-                out.append((x, y, s))
+            same = next((i for i, o in enumerate(out) if np.hypot(x - o[0], y - o[1]) <= MERGE), None)
+            if same is None:
+                out.append((x, y, s, kind))
+            elif kind and not out[same][3]:         # the beam was the clearer one: keep what the treasure tells
+                out[same] = (*out[same][:3], kind)
         return out

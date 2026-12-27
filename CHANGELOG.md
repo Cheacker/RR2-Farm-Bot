@@ -4,9 +4,12 @@
 
 - The license is now AGPL-3.0 (it was MIT): everyone may use, change and share the bot, as long as they share their source
   code under the same license.
-- Treasure mode: the king turns back for treasures he left behind, so far fewer are missed.
-- Treasure mode: the king picks treasures up in passing instead of stopping at them, so matches are shorter.
-- Treasure mode: the king heals as soon as he is hurt, so he should die less often on the way to the castle.
+- New mode: Treasures. The bot attacks the easy bases in your Favorites, finds the hidden treasures they drop and walks the
+  king to them. It goes back for the ones he missed and heals him as soon as he is hurt.
+- You see how many treasures it collected, how many per hour and today, and a list of everything it won in this run and today.
+- When the day's treasures run dry the bot can switch to normal farming on its own, and back the next day. You can turn that off.
+- "Only gems": the king goes to gems and avoids the other treasures, so more of the daily limit is gems.
+- The download is bigger (about 165 MB), because it now contains the model that finds the treasures.
 
 ## 0.5.0
 

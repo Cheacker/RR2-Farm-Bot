@@ -24,5 +24,8 @@ settings.json
 tools/
 src/treasure_vision.py
 
-# treasure model (OpenVINO, 20 MB): local only
-models/
+# only the treasure model in use is part of the app
+models/*
+!models/treasure.xml
+!models/treasure.bin
+!models/gem.npz

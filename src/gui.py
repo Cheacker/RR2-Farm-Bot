@@ -15,6 +15,7 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 
 import instance_lock
+import treasure_log
 from bot import find_ldconsole
 from paths import LOCK_DIR, LOG_DIR, ROOT, find_tesseract, python_command
 from stats import PEARL_STEP, STORAGE_MARGIN, earned, gold_earned
@@ -27,24 +28,34 @@ MATCHES_CSV = os.path.join(LOG_DIR, "matches.csv")
 LOCKS = (os.path.join(LOCK_DIR, "supervisor.lock"), os.path.join(LOCK_DIR, "bot.lock"))
 MAX_LOG_LINES = 1500
 
-FARM, DROP = "Farming", "Drop trophies"
+FARM, HUNT, DROP = "Farming", "Treasures", "Drop trophies"
 ABOUT = {
     FARM: "Attacks players from the ranked list and opens the reward chests.",
+    HUNT: "Attacks the easy bases in your Favorites and walks the king to the hidden treasures they drop.",
     DROP: "Loses matches quickly until your trophies are down to the number you pick, then stops.",
 }
 TROPHY_CHOICES = {
     FARM: [*range(400, 1600, 100), *range(1600, 4001, 200)],
+    HUNT: [*range(1000, 4001, 200)],
     DROP: [*range(300, 1001, 100), *range(1200, 2001, 200), *range(2500, 6001, 500)],
 }
-RECOMMENDED = {FARM: 600}
-TROPHY_LABEL = {FARM: "Attack players up to", DROP: "Drop to"}
-TROPHY_KEY = {FARM: "trophy_filter", DROP: "drop_to"}
+RECOMMENDED = {FARM: 600, HUNT: 2000}
+TROPHY_LABEL = {FARM: "Attack players up to", HUNT: "Attack favorites up to", DROP: "Drop to"}
+TROPHY_KEY = {FARM: "trophy_filter", HUNT: "hunt_trophies", DROP: "drop_to"}
 GOLD_MIN = 100_000
 STORAGE_MIN, STORAGE_MAX = 2_000_000, 28_000_000
 STORAGE_CHOICES = [f"{n:,}" for n in range(STORAGE_MIN, STORAGE_MAX + 1, 2_000_000)]
 GOLD_CHOICES = (100_000, 500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000, 15_000_000, 20_000_000, 25_000_000)
 GOLD, PEARLS = "Prioritize gold", "Prioritize pearls"
-DEFAULTS = {"mode": FARM, "trophy_filter": 600, "drop_to": 1000, "storage": STORAGE_MAX, "gold": 1_000_000,
+ALL, GEMS = "Everything", "Only gems"
+COLLECT_ABOUT = {
+    ALL: "The king goes to every treasure he sees.",
+    GEMS: "The king goes to gems and avoids the rest, so that more of the day's 80 treasures are gems.",
+}
+FARM_ON, HUNT_ON = "Farm normally", "Keep hunting"
+HUNTING, FARMING = "Treasures", "Farming"
+ACTIVITY_VIEW, RUN_VIEW, TODAY_VIEW = VIEWS = ("Activity", "This run", "Today")
+DEFAULTS = {"mode": FARM, "trophy_filter": 600, "hunt_trophies": 2000, "gems_only": False, "farm_when_dry": True, "drop_to": 1000, "storage": STORAGE_MAX, "gold": 1_000_000,
             "ldplayer_dir": "", "ld_index": 0, "port": 5555, "theme": DEFAULT_THEME}
 
 SKIPPING, ONLINE = "skipping.", "is online right now, going back."
@@ -89,7 +100,22 @@ ACTIVITY = [(re.compile(pattern), text) for pattern, text in (
     (r"\[GAME_LOAD\] Archer button visible", "Match started."),
     (r"\[IN_GAME\] Drop-trophies", "Giving up the match."),
     (r"\[IN_GAME\] Match ended", "Match finished."),
+    (r"\[EVENT\] hero_died: at the castle", "The hero fell at the castle, that still counts."),
+    (r"\[EVENT\] hero_died: on the path .*banned", "The hero died on the way for the second time: this base is left out from now on."),
     (r"\[EVENT\] hero_died", "The hero died, retreating."),
+    # treasures
+    (r"\[HOME\] .*opening Community", "Opening your Favorites."),
+    (r"\[FAVORITES\] Attacking base \S+ \((\d+) trophies\)", r"Attacking a favorite with \1 trophies."),
+    (r"\[TREASURE\] treasure left behind", "Going back for a treasure."),
+    (r"\[TREASURE\] base .*, collected (\d+) of (\d+) treasures", r"Match finished: collected \1 of \2 treasures."),
+    (r"\[TREASURE\] reward: (.*)", r"Treasure: \1"),
+    (r"\[TREASURE\] no treasure model|openvino is not installed", "The treasure model is missing: the king only walks the path."),
+    (r"\[EVENT\] treasure_dry", "Hardly any treasures left today: SWITCHED TO NORMAL FARMING until the game's next day."),
+    (r"\[EVENT\] treasure_farm", "No favorite can be attacked: SWITCHED TO NORMAL FARMING for 30 minutes."),
+    (r"\[EVENT\] treasure_hunt", "SWITCHED BACK TO HUNTING TREASURES."),
+    (r"\[EVENT\] treasure_no_target.*waiting", "No favorite can be attacked right now: waiting 10 minutes."),
+    (r"\[EVENT\] treasure_base_busy", "That player is online right now, going back."),
+    (r"\[EVENT\] treasure_nav_lost", "Couldn't find the Favorites, starting again from the castle."),
     (r"\[COF\] Opening chest \((\d)/(\d)\)", r"Opening chest \1 of \2."),
     (r"\[COF\] Melt \(gold=([\d,]+)\)", r"Melted an item for pearls (you have \1 gold)."),
     (r"\[COF\] Melt ", "Melted an item for pearls."),
@@ -124,7 +150,7 @@ ACTIVITY = [(re.compile(pattern), text) for pattern, text in (
 OWN_TROPHIES = re.compile(r"own trophies=(\d+)")
 
 STATUS_COLOR = {"Stopped": "muted", "Starting": "warn", "Running": "ok", "Stopping": "warn"}     # Theme field
-VALUE_COLOR = {"Gold": "gold", "Pearls": "pearl"}
+VALUE_COLOR = {"Gold": "gold", "Pearls": "pearl", "Gems": "bad"}
 WINDOW, MIN_WINDOW = (1120, 700), (980, 680)
 
 
@@ -200,6 +226,37 @@ def run_stats(since, storage):
     return stats
 
 
+def hunt_stats(since):
+    """The tiles of the treasure mode."""
+    run, today = treasure_log.matches(since), treasure_log.matches(treasure_log.day_start())
+    got = sum(m["collected"] for m in run)
+    hours = hunting_time(since) / 3600
+    return {"Treasures": f"{got} of {sum(m['dropped'] for m in run)}" if run else "–",
+            "Treasures / hour": f"{got / hours:.0f}" if hours else "–",
+            "Today": f"{sum(m['collected'] for m in today)} / ~{treasure_log.DAILY_LIMIT}",
+            "Gems": f"{sum(i['amount'] for i in treasure_log.items(since) if i['kind'] == 'gem'):,}" if run else "–"}
+
+
+def hunting_time(since):
+    """Seconds of this run spent on treasure matches, with everything between them."""
+    total = 0
+    try:
+        with open(MATCHES_CSV, encoding="utf-8", newline="") as f:
+            for row in csv.DictReader(f):
+                if row.get("trophy_filter") == "treasure" and row["time"] >= datetime.fromtimestamp(since).strftime(
+                        "%Y-%m-%d %H:%M:%S"):
+                    total += float(row["loop_s"] or 0)
+    except (OSError, ValueError, KeyError):
+        pass
+    return total
+
+
+def treasure_lines(since):
+    """The rewards since then, one line each."""
+    return [f"{i['name']}\t+{i['amount']:,}" + (f"   ({i['times']} matches)" if i["times"] > 1 else "")
+            for i in treasure_log.items(since)]
+
+
 class Activity:
     """Turns bot output into the lines of the activity list, without repeats."""
 
@@ -242,6 +299,7 @@ class App(ctk.CTk):
         self.status = "Stopped"
         self.history = deque(maxlen=MAX_LOG_LINES)      # what the activity list shows, kept for a theme change
         self.values = {}                                # and what the tiles show
+        self.view, self.found_lines = ACTIVITY_VIEW, None
         self.theme = THEMES[self.settings["theme"]]
 
         self.title(APP_NAME)
@@ -328,11 +386,12 @@ class App(ctk.CTk):
         def pair(parent, names, command):
             row = ctk.CTkFrame(parent, fg_color="transparent")
             row.pack(fill="x", pady=(6, 0))
-            row.grid_columnconfigure((0, 1), weight=1, uniform="pair")
+            row.grid_columnconfigure(tuple(range(len(names))), weight=1, uniform="pair")
             buttons = {}
             for i, name in enumerate(names):
-                buttons[name] = Button(row, t, name, lambda n=name: command(n))
-                buttons[name].grid(row=0, column=i, sticky="ew", padx=(0, 5) if i == 0 else (5, 0))
+                buttons[name] = Button(row, t, name, lambda n=name: command(n), size=14 if len(names) < 3 else 12)
+                n = len(names)
+                buttons[name].grid(row=0, column=i, sticky="ew", padx=(10 * i / n, 10 * (n - 1 - i) / n))
             return buttons
 
         self._title(card, "Mode").pack(anchor="w")
@@ -344,6 +403,16 @@ class App(ctk.CTk):
         self.trophy_title.pack(anchor="w", pady=(space, 0))
         self.trophies = Select(card, t, command=self._on_trophies)
         self.trophies.pack(fill="x", pady=(6, 0))
+
+        self.hunt_only = ctk.CTkFrame(card, fg_color="transparent")
+        self._title(self.hunt_only, "Collect").pack(anchor="w", pady=(space, 0))
+        self.collect = pair(self.hunt_only, (ALL, GEMS), lambda n: self._set_hunt("gems_only", n == GEMS))
+        self.collect_about = self._label(self.hunt_only, color=t.muted, wraplength=330, justify="left")
+        self.collect_about.pack(anchor="w", pady=(8, 0))
+        self._title(self.hunt_only, "When the treasures run dry").pack(anchor="w", pady=(space, 0))
+        self.when_dry = pair(self.hunt_only, (FARM_ON, HUNT_ON), lambda n: self._set_hunt("farm_when_dry", n == FARM_ON))
+        self._label(self.hunt_only, "\"Farm normally\" uses your Farming settings until the game's next day.", color=t.muted, wraplength=330,
+                    justify="left").pack(anchor="w", pady=(8, 0))
 
         self.farm_only = ctk.CTkFrame(card, fg_color="transparent")
         self._title(self.farm_only, "Priority").pack(anchor="w", pady=(space, 0))
@@ -394,6 +463,7 @@ class App(ctk.CTk):
             return inside
 
         start = card(1, (12 - t.inset, 0))
+        self.start_card = start.master
         self._title(start, "Before you start").pack(anchor="w", pady=(0, 6))
         self.checks = ctk.CTkFrame(start, fg_color="transparent")
         self.checks.pack(fill="x")
@@ -401,7 +471,14 @@ class App(ctk.CTk):
         activity = card(2, (self.gap, 0) if not t.inset else (max(0, 14 - 2 * t.inset), 0))
         bar = ctk.CTkFrame(activity, fg_color="transparent")
         bar.pack(fill="x", pady=(0, 8))
-        self._title(bar, "Activity").pack(side="left")
+        self.log_title = self._title(bar, "Activity")
+        self.log_title.pack(side="left")
+        self.views = ctk.CTkFrame(bar, fg_color="transparent")
+        self.view_buttons = {}
+        for name in VIEWS:
+            b = Button(self.views, t, name, lambda n=name: self._show_view(n), height=30, width=88, size=12, weight="normal")
+            b.pack(side="left", padx=(0, 6))
+            self.view_buttons[name] = b
         Button(bar, t, "Open logs folder", self._open_logs, kind="plain", height=30, width=140, size=12,
                weight="normal").pack(side="right")
         self.log = ctk.CTkTextbox(activity, font=self._font(13), wrap="word", height=60, fg_color=t.log,
@@ -415,6 +492,11 @@ class App(ctk.CTk):
         self.log.tag_config("line", lmargin2=tab)
         self.log.bind("<Configure>", lambda _: self.log.see("end"))
         self.log.configure(state="disabled")
+        self.found = ctk.CTkTextbox(activity, font=self._font(13), wrap="word", height=60, fg_color=t.log,
+                                    text_color=t.text, corner_radius=8, border_width=0,
+                                    scrollbar_button_color=mix(t.log, t.text, 0.25),
+                                    scrollbar_button_hover_color=mix(t.log, t.text, 0.45))
+        self.found.configure(tabs=round(300 * self._get_window_scaling()), state="disabled")
 
     # ── settings ──────────────────────────────────────────────────────────────
     def _on_mode(self, mode):
@@ -422,6 +504,48 @@ class App(ctk.CTk):
             self.settings["mode"] = mode
             self.values.clear()
             self._show_mode()
+            self._refresh_checks()
+
+    def _set_hunt(self, key, on):
+        self.settings[key] = on
+        self._show_hunt()
+
+    def _show_hunt(self):
+        collect = GEMS if self.settings["gems_only"] else ALL
+        for name, b in self.collect.items():
+            b.configure(kind="on" if name == collect else "off")
+        self.collect_about.configure(text=COLLECT_ABOUT[collect])
+        when = FARM_ON if self.settings["farm_when_dry"] else HUNT_ON
+        for name, b in self.when_dry.items():
+            b.configure(kind="on" if name == when else "off")
+
+    def _show_view(self, view):
+        """Activity, or the treasures of this run / of today, in the same place."""
+        self.view = view
+        for name, b in self.view_buttons.items():
+            b.configure(kind="on" if name == view else "off")
+        if view == ACTIVITY_VIEW:
+            self.found.pack_forget()
+            self.log.pack(fill="both", expand=True)
+            return
+        self.log.pack_forget()
+        self.found.pack(fill="both", expand=True)
+        self.found_lines = None
+        self._refresh_found()
+
+    def _refresh_found(self):
+        if self.view == ACTIVITY_VIEW:
+            return
+        since = treasure_log.day_start() if self.view == TODAY_VIEW else self.started_at
+        lines = treasure_lines(since) if since else []
+        lines = lines or ["No treasures yet." if since else "Press Start: the treasures of the run are listed here."]
+        if lines == self.found_lines:
+            return
+        self.found_lines = lines
+        self.found.configure(state="normal")
+        self.found.delete("1.0", "end")
+        self.found.insert("end", "\n".join(lines))
+        self.found.configure(state="disabled")
 
     def _show_mode(self):
         mode = self.settings["mode"]
@@ -432,12 +556,26 @@ class App(ctk.CTk):
         self.trophy_title.configure(text=title.upper() if self.theme.caps else title)
         self.trophies.configure(values=[self._trophy_text(n) for n in TROPHY_CHOICES[mode]])
         self.trophies.set(self._trophy_text(self.settings[TROPHY_KEY[mode]]))
-        if mode == FARM:
+        self.farm_only.pack_forget()
+        self.hunt_only.pack_forget()
+        if mode == HUNT:
+            self.log_title.pack_forget()
+            self.views.pack(side="left")
+        else:
+            self.views.pack_forget()
+            self.log_title.pack(side="left")
+        self._show_view(self.view if mode == HUNT else ACTIVITY_VIEW)
+        if mode == HUNT:
+            self.hunt_only.pack(fill="x", after=self.trophies)
+            self._show_hunt()
+            self._show_tiles(("Running for", "Matches", "Average loop", "Doing now"),
+                             ("Treasures", "Treasures / hour", "Today", "Gems"),
+                             ("Gold earned", "Gold / hour", "Pearls earned", "Pearls / hour"))
+        elif mode == FARM:
             self.farm_only.pack(fill="x", after=self.trophies)
             self._show_tiles(("Running for", "Matches", "Average loop"),
                              ("Gold earned", "Gold / hour", "Pearls earned", "Pearls / hour"))
         else:
-            self.farm_only.pack_forget()
             self._show_tiles(("Running for", "Matches", "Average loop"), ("Trophies now", "Drop to"))
             self._set_tile("Drop to", f"{self.settings['drop_to']:,}")
 
@@ -513,6 +651,8 @@ class App(ctk.CTk):
             (todo, "Royal Revolt 2 is installed in it and you are logged in to your account"),
             (todo, "Boosted Archer in troop slot 1, your attack gear in gear set 3"),
         ]
+        if self.settings["mode"] == HUNT:
+            lines.append((todo, "Easy bases with many towers in your Favorites, treasure gear in gear set 2"))
         if not ocr_ok:
             lines.insert(1, (bad, "Tesseract OCR not found: run start.bat to install it"))
         for child in self.checks.winfo_children():
@@ -541,6 +681,11 @@ class App(ctk.CTk):
                 "--ldconsole", os.path.join(s["ldplayer_dir"], "ldconsole.exe")]
         if s["mode"] == FARM:
             args += ["--trophy-filter", str(s["trophy_filter"])]
+        elif s["mode"] == HUNT:
+            args += ["--mode", "treasure", "--treasure-max-trophies", str(s["hunt_trophies"]),
+                     "--trophy-filter", str(s["trophy_filter"])]
+            args += ["--gems-only"] if s["gems_only"] else []
+            args += ["--farm-when-dry"] if s["farm_when_dry"] else []
         else:
             args += ["--drop-trophies", "drop_yes", "--drop-to", str(s["drop_to"])]
         return args
@@ -622,8 +767,13 @@ class App(ctk.CTk):
 
     def _lock_form(self, running):
         state = "disabled" if running else "normal"
-        for w in (self.trophies, self.storage, self.gold, self.adv_btn, *self.mode.values(), *self.priority.values()):
+        for w in (self.trophies, self.storage, self.gold, self.adv_btn, *self.mode.values(), *self.priority.values(),
+                  *self.collect.values(), *self.when_dry.values()):
             w.configure(state=state)
+        if running and self.settings["mode"] == HUNT:
+            self.start_card.grid_remove()       # room for the list of treasures
+        else:
+            self.start_card.grid()
         if running:
             self.start_btn.configure(text="Stop", kind="stop")
         else:
@@ -650,6 +800,11 @@ class App(ctk.CTk):
                 own = OWN_TROPHIES.search(line)
                 if own and "Trophies now" in self.tiles:
                     self._set_tile("Trophies now", f"{int(own.group(1)):,}")
+                if "Doing now" in self.tiles:
+                    if "[EVENT] treasure_dry" in line or "[EVENT] treasure_farm" in line:
+                        self._set_tile("Doing now", FARMING)
+                    elif "[EVENT] treasure_hunt" in line or "bot started" in line:
+                        self._set_tile("Doing now", HUNTING)
                 text = self.activity.read(line)
                 if text:
                     batch.append(f"{time.strftime('%H:%M:%S')}  {text}")
@@ -664,7 +819,11 @@ class App(ctk.CTk):
             secs = int(time.time() - self.started_at)
             self._set_tile("Running for", f"{secs // 3600}:{secs // 60 % 60:02d}:{secs % 60:02d}")
             if secs % 5 == 0:
-                for name, value in run_stats(self.started_at, self.settings["storage"]).items():
+                stats = run_stats(self.started_at, self.settings["storage"])
+                if self.settings["mode"] == HUNT:
+                    stats.update(hunt_stats(self.started_at))
+                    self._refresh_found()
+                for name, value in stats.items():
                     if name in self.tiles:
                         self._set_tile(name, value)
         self.after(1000, self._tick)
