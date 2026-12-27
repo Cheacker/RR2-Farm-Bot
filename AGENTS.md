@@ -61,6 +61,7 @@ src/instance_lock.py    one supervisor / one bot at a time (%LOCALAPPDATA%\RR2Fa
 supervisor.py           starts the bot, watches heartbeat, restarts on crash/hang
 tools/                  (local only) report.py, check_regions.py, treasure_*.py, recrop.py / get_coords.py / crop_from_file.py
 start.bat, build.ps1    one-click run from source; app build (also run by .github/workflows/release.yml)
+training/               train_treasure.py: how the shipped treasure model was trained (the only published training script)
 En_Templates/           templates (.png)
 logs/                   bot_*.log, matches.csv, events.csv, treasures.csv, treasure_items.csv, treasure_frames/, heartbeat.txt (gitignored)
 dataset/                generated crops (gitignored)

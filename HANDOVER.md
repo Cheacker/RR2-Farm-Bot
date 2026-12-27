@@ -348,7 +348,8 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   - The held-out labels are not perfect: of 84 unmatched detections of both models, judged without knowing the model, 16 were
     real treasures, mostly labeled beams with the foot elsewhere. That does not change the order.
   - Labels were written by `dataset/colab/apply3.py` (backup of the old ones: `labels_backup.zip`); weights `models/s960c.pt`.
-- **Training on Colab** (scripts in `dataset/colab/`, local only; `uvx --from google-colab-cli colab ...`, user signs in):
+- **Training on Colab** (scripts in `dataset/colab/`, local only, except `train_colab.py` = `training/train_treasure.py`, published
+  2026-12-27 because of the AGPL, user; `uvx --from google-colab-cli colab ...`, user signs in):
   `colab new -s rr2 --gpu T4`, then `colab exec -s rr2 --timeout 0 -f dataset/colab/kernel.py` in the background (waits for
   the data, then trains, which keeps the session alive), then in the CLI's Python (`uvx --from google-colab-cli python`)
   `push.py treasure_train.zip train_colab.py` and `watch.py <model>`. When done: `colab stop -s rr2`, check `colab usage`.

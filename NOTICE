@@ -11,6 +11,6 @@ Versions up to 0.5.0 were released under the MIT License.
 Included work of others:
 - models/treasure.xml, models/treasure.bin: a YOLO26s-pose network trained with Ultralytics YOLO
   (https://github.com/ultralytics/ultralytics), AGPL-3.0, starting from Ultralytics' pretrained weights and
-  converted to OpenVINO.
+  converted to OpenVINO. Training script: training/train_treasure.py.
 - OpenVINO (https://github.com/openvinotoolkit/openvino), Apache License 2.0, in the packaged app.
 - Tesseract OCR (https://github.com/tesseract-ocr/tesseract), Apache License 2.0, in the packaged app.
