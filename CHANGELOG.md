@@ -3,6 +3,7 @@
 ## 0.6.0 (not released yet)
 
 - Treasure mode: the king turns back for treasures he left behind, so far fewer are missed.
+- Treasure mode: the king picks treasures up in passing instead of stopping at them, so matches are shorter.
 
 ## 0.5.0
 

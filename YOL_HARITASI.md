@@ -298,8 +298,9 @@ treasures found and false alarms per frame. Beam: pixel error of the predicted f
    three held-out bases stay out.
 7. Bot part, first version done 2026-12-25 before step 6 (user): raw capture for all modes, `s960` on every frame, detours by
    tapping the treasure (`HANDOVER.md` 5b). Path detection was not needed. Since 2026-12-26 the
-   king goes back when a yellow dot of the top bar is behind him: 42 % -> 84 % of the treasures collected. Open: treasures the
-   model does not see; frames with a dot near the king and no detection show where to label.
+   king goes back when a yellow dot of the top bar is behind him: 42 % -> 84 % of the treasures collected. Since 2026-12-27 he picks them up
+   without stopping (30 of 32 collected in 6 matches). A third model with twice the marked frames was no better, so more frames of the
+   same bases do not help; open: desert bases (none in the training set) and the king dying on b013.
 
 **Why not learn from video alone (no labels):** self-supervised learning from raw video would need far more
 footage and compute and still would not know which blobs are "treasure". Weak signals we already have are used

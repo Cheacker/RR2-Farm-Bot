@@ -167,10 +167,26 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   | 25 Dec: A, B, D (finger held / tap when near) | 30 | 123 | 84 | 32 % |
   | 26 Dec: E, always tap | 12 | 45 | 26 | 42 % |
   | 26 Dec: E + going back (`TreasureMap`) | 12 | 43 | 7 | 84 % |
-  | 26 Dec: the same + longer wait after failed detours (**in the code**) | 11 | 13 | 1 | 92 % |
+  | 26 Dec: the same + longer wait after failed detours | 11 | 13 | 1 | 92 % |
+  | 27 Dec: fluent walk, first version | 3 | 18 | 4 | 78 % |
+  | 27 Dec: fluent walk, arrivals checked (**in the code**) | 6 | 32 | 2 | 94 % |
+
+- **Fluent walk (2026-12-27; the user saw him slow down and linger at treasures):** in 24 matches of 26 Dec, 77 pick-ups took
+  186 s against 84 s of plain walking, ways back cost 434 s and being stuck 77 s. Now, within 230 px (`LAST`), he taps the
+  spot, waits only the walking time and goes on along the path at once; the next frames show whether it is gone. A
+  detour that reaches the treasure he went back for also ends the way back. Matches with 3+ drops: ~104 s before (11 matches),
+  88 s in the 9 new ones (match time up to the end of the frames with the king's icon).
+  - **"reached" is a guess from the walking time.** In the first version he was often kept from the spot, claimed it, left
+    and saw it again as a new one (53 claims for 14 pick-ups). Now a spot is looked for along the whole walk since it was
+    last seen, a claimed spot seen again > 250 px away (`SHORT`) counts as a failed detour, and one is tried 3 times at most.
+    `dataset/detour/arrive.py <frames folder>` measures the real distance at each claim.
+  - The king died before the castle in both b013 matches (icon x ~980, a crowded stretch). It also happened there twice on
+    25 Dec with the slower walk, so the cause is open; one guess is that he outruns his troops. The dropped treasures
+    were still listed on the result screen.
+  - The simulations (straight path, no enemies) only show the direction: they missed the false arrivals completely.
 
 - **Going back (`TreasureMap.back`):** a dot more than 25 px behind the king turns him round (heading + 180, the usual
-  stall search with the sign of the progress reversed) until he is 20 px past it. At most 2 times per dot and 15 s each, and
+  stall search with the sign of the progress reversed) until he is 5 px (second time 20 px) past it. At most 2 times per dot and 15 s each, and
   only if the match clock (2:40) leaves time for the way to the castle and the gate. Matches take longer (up to 2:15),
   and in 6 of 23 the troops broke the gate before he got there (outcome `finished`); no match was lost.
 - Why E missed 23 of 40 in its first 10 matches: 11 left behind (he walked on), 7 not detected in most frames near them,
@@ -289,6 +305,22 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   - At ~0.6 s per frame the walk along the path must stay at ~1.3 s (`STEP_EVERY`), or "stalled" triggers too early.
   - Equal false alarms (~40 wrong spots): `s960` at 0.4 finds 188/263, `n960` at 0.3 finds 174/263.
   - Scripts in `dataset/speed/` (local only): `export.py`, `idle.py`, `match_test.py <rounds>` (starts on a running emulator).
+- **Third round (2026-12-26/27): twice the marked frames, no better model. Keep `s960`.** Training set 4,072 frames, 1,018 marked
+  (before: 555 marked): the 3,283 leftover frames (2,420 empty by the bar and the model, a rule that was right on 427 of
+  427 held-out frames; 863 by eye, 368 doubtful ones left out) and 1,058 frames of the detour matches. `s960c` = 26s, 960 px,
+  80 epochs, 3.7 h on a T4. Spots found / false ones on the held-out bases:
+
+  | Model, confidence | Snow and forest (b007, b014) | Desert (b012) |
+  |---|---|---|
+  | `s960` 0.4 (**in the bot**) | 153/207, 22 | 35/56, 20 |
+  | `s960c` 0.4 | 164/207, 30 | 34/56, 68 |
+  | `s960c` 0.7 (same number of false ones) | 154/207, 22 | 32/56, 20 |
+
+  - Its false alarms are desert sand edges and the desert's own light rays. b012 is the only desert base and is held out, so no
+    model has trained on one. Before playing desert bases: collect frames of another desert base.
+  - The held-out labels are not perfect: of 84 unmatched detections of both models, judged without knowing the model, 16 were
+    real treasures, mostly labeled beams with the foot elsewhere. That does not change the order.
+  - Labels were written by `dataset/colab/apply3.py` (backup of the old ones: `labels_backup.zip`); weights `models/s960c.pt`.
 - **Training on Colab** (scripts in `dataset/colab/`, local only; `uvx --from google-colab-cli colab ...`, user signs in):
   `colab new -s rr2 --gpu T4`, then `colab exec -s rr2 --timeout 0 -f dataset/colab/kernel.py` in the background (waits for
   the data, then trains, which keeps the session alive), then in the CLI's Python (`uvx --from google-colab-cli python`)

@@ -164,7 +164,8 @@ class TreasureSeeker:
     The king stays at the same place on screen and the world moves under him, against his walk
     (Walk). That is how a spot is found again in the next frame, and where it is assumed to be while units
     or spells hide it. One seen in 2 of the last 3 frames, or once very clearly, is real. A detour
-    ends when the spot disappears next to the king (picked up), is lost, or doesn't get closer in time."""
+    ends the moment he gets there (reached): he walks on at once, and if the next frames still show the spot he
+    turns to it again. It also ends when the spot is lost or doesn't get closer in time."""
 
     KING = (800, 420)       # his feet
     NEAR = 130              # px: he is on it; vanishing here means it was picked up
@@ -175,9 +176,10 @@ class TreasureSeeker:
     MISSES = 5              # frames without a detection before a spot is dropped
     SWITCH = 150            # px: a spot this much nearer than the current one is taken first
     MAX_TIME = 6.0          # s for one detour
-    STUCK_TIME = 2.2        # s without getting STUCK_PX closer: something is in the way
+    STUCK_TIME = 1.7        # s without getting STUCK_PX closer: something is in the way
     STUCK_PX = 40
-    NEAR_TIME = 1.5         # s standing on it without it going away: not a treasure
+    VISITS = 3              # times he walks over one spot before it is left alone
+    SHORT = 250             # px: seen again this far away after "reached", he was kept from it
     COOLDOWN = 3.0          # s without a new detour after a failed one; doubles with each further failure in a
     MAX_COOLDOWN = 12.0     # row: a treasure on the next lane of a winding path can only be reached along the path
 
@@ -197,13 +199,17 @@ class TreasureSeeker:
         way = math.hypot(ex, ey)
         pairs = []
         for i, tr in enumerate(self.tracks):
+            tr["wx"], tr["wy"] = tr["wx"] + ex, tr["wy"] + ey
+            wx, wy = tr["wx"], tr["wy"]
+            way = math.hypot(wx, wy)
             for j, s in enumerate(spots):
-                dx, dy = s[0] - tr["x"], s[1] - tr["y"]
-                f = min(self.TOP_PACE, max(0, -(dx * ex + dy * ey) / way ** 2)) if way > 1 else 0
-                off = math.hypot(dx + f * ex, dy + f * ey)
+                dx, dy = s[0] - tr["sx"], s[1] - tr["sy"]
+                f = min(self.TOP_PACE, max(0, -(dx * wx + dy * wy) / way ** 2)) if way > 1 else 0
+                off = math.hypot(dx + f * wx, dy + f * wy)
                 if off <= self.SLACK + 0.35 * f * way:
                     pairs.append((off, i, j, f))
         used_t, used_s, paces = set(), set(), []
+        way = math.hypot(ex, ey)
         for off, i, j, f in sorted(pairs):
             if i in used_t or j in used_s:
                 continue
@@ -213,6 +219,7 @@ class TreasureSeeker:
             if not tr["miss"] and way > 60:
                 paces.append(f)
             tr["x"], tr["y"], tr["miss"] = spots[j][0], spots[j][1], 0
+            tr["sx"], tr["sy"], tr["wx"], tr["wy"] = tr["x"], tr["y"], 0, 0
             tr["sure"] = tr["sure"] or spots[j][2] >= self.SURE
         if paces:
             self.pace = sorted(paces)[len(paces) // 2]
@@ -226,27 +233,48 @@ class TreasureSeeker:
             tr["seen"] = (tr["seen"] + [i in used_t])[-3:]
             tr["miss"] += i not in used_t
         self.tracks = [tr for tr in self.tracks if tr["miss"] < self.MISSES or tr is self.target]
-        self.tracks += [{"x": s[0], "y": s[1], "seen": [True], "miss": 0, "done": False,
+        self.tracks += [{"x": s[0], "y": s[1], "sx": s[0], "sy": s[1], "wx": 0, "wy": 0,
+                         "seen": [True], "miss": 0, "done": False, "visits": 0, "claim": False,
                          "sure": s[2] >= self.SURE}
                         for j, s in enumerate(spots) if j not in used_s]
 
     def _end(self, how, now):
         tr, self.target = self.target, None
         tr["done"] = True
-        if tr["miss"]:
+        if tr["miss"] and how != "reached":
             self.tracks.remove(tr)
         if how == "picked up":
             self.fails = 0
-        else:
+        elif how != "reached":
             self.wait_until = now + min(self.MAX_COOLDOWN, self.COOLDOWN * 2 ** self.fails)
             self.fails += 1
         self.log.append({"end": how, "from": tr["start_d"], "to": round(self._dist(tr)),
                          "seconds": round(now - tr["start_t"], 1)})
         print(f"[TREASURE] detour over: {how} ({tr['start_d']} -> {self._dist(tr):.0f} px, {now - tr['start_t']:.1f} s)")
 
+    def reached(self, now):
+        """He stands on the target now. No waiting for the proof: the next frames show if it is still there."""
+        tr = self.target
+        tr["visits"] += 1
+        self._end("reached", now)
+        tr["done"], tr["claim"] = tr["visits"] >= self.VISITS, True
+
+    def _check_claims(self, now):
+        """Spots he should have stood on: gone = picked up, still far away = something kept him from it."""
+        for tr in [tr for tr in self.tracks if tr["claim"]]:
+            if tr["miss"] >= 2:
+                tr["claim"], self.fails = False, 0
+            elif not tr["miss"]:
+                tr["claim"] = False
+                if self._dist(tr) > self.SHORT:
+                    self.wait_until = now + min(self.MAX_COOLDOWN, self.COOLDOWN * 2 ** self.fails)
+                    self.fails += 1
+                    print(f"[TREASURE] not reached after all: {self._dist(tr):.0f} px away")
+
     def update(self, spots, now, walk):
         """New detections [(x, y, score)] of a frame taken at `now` in, the spot to walk to out: (x, y) or None."""
         self._follow(spots, now, walk)
+        self._check_claims(now)
         tr = self.target
         if tr:
             d = self._dist(tr)
@@ -256,10 +284,6 @@ class TreasureSeeker:
                 self._end("lost", now)
             elif now - tr["start_t"] > self.MAX_TIME:
                 self._end("too long", now)
-            elif d <= self.NEAR and not tr["miss"]:
-                tr["near_t"] = tr["near_t"] or now
-                if now - tr["near_t"] > self.NEAR_TIME:
-                    self._end("still there", now)
             elif not tr["miss"] and d < tr["best_d"] - self.STUCK_PX:
                 tr["best_d"], tr["best_t"] = d, now
             elif now - tr["best_t"] > self.STUCK_TIME:
@@ -272,7 +296,7 @@ class TreasureSeeker:
             if ready:
                 self.target = tr = min(ready, key=self._dist)   # the one left for a nearer one stays known
                 d = self._dist(tr)
-                tr.update(start_d=round(d), start_t=now, best_d=d, best_t=now, near_t=None)
+                tr.update(start_d=round(d), start_t=now, best_d=d, best_t=now)
                 print(f"[TREASURE] detour to ({tr['x']:.0f}, {tr['y']:.0f}), {d:.0f} px away")
         return (self.target["x"], self.target["y"]) if self.target else None
 
@@ -286,7 +310,8 @@ class TreasureMap:
     HIDDEN = 20             # px: this near, the king's icon covers a dot
     GONE = 3                # frames without the dot before it counts as picked up
     BEHIND = 25             # px he must be past a dot before he turns back for it
-    BEYOND = 20             # px he walks past it on the way back: treasures lie beside the path, two looks are better
+    BEYOND = (5, 20)        # px he walks past it on the first / second way back
+    REACHED = 40            # px: a spot he reached this near on the bar is the one he went back for
     MAX_BACK = 15           # s for one way back
     TRIES = 2               # times he goes back for one treasure
     MATCH_S, END_S = 160, 25    # match length; what the gate needs at the end
@@ -320,21 +345,29 @@ class TreasureMap:
         way = max(0, king - x) + PathFollower.END_X - x
         return elapsed + way / self.PACE + self.END_S < self.MATCH_S
 
+    def _end(self, how, elapsed):
+        g, self.goal = self.goal, None
+        self.log.append({"dot": round(g["x"]), "end": how, "seconds": round(elapsed - self.goal_t, 1)})
+        print(f"[TREASURE] going back for the treasure at x={g['x']:.0f} is over: {how}")
+
+    def reached(self, king, elapsed):
+        """He walked over a treasure: the way back ends here if it was for this one."""
+        if self.goal and king is not None and abs(king - self.goal["x"]) <= self.REACHED:
+            self._end("reached", elapsed)
+
     def back(self, king, elapsed):
         """True while he should walk back along the path."""
         if king is None:
             return self.goal is not None
         g = self.goal
         if g:
-            how = ("picked up" if g not in self.dots else "passed" if king <= g["x"] - self.BEYOND
+            how = ("picked up" if g not in self.dots else "passed" if king <= g["x"] - self.BEYOND[g["tries"] - 1]
                    else "no time" if not self._time_for(g["x"], king, elapsed)
                    else "too long" if elapsed - self.goal_t > self.MAX_BACK else None)
             if how:
-                self.goal = None
-                self.log.append({"dot": round(g["x"]), "end": how, "seconds": round(elapsed - self.goal_t, 1)})
-                print(f"[TREASURE] going back for the treasure at x={g['x']:.0f} is over: {how}")
+                self._end(how, elapsed)
         if not self.goal:
-            left = [d for d in self.dots if d["seen"] >= 2 and d["tries"] < self.TRIES
+            left = [d for d in self.dots if d["seen"] >= 2 and not d["miss"] and d["tries"] < self.TRIES
                     and king > d["x"] + self.BEHIND and self._time_for(d["x"], king, elapsed)]
             if left:
                 self.goal, self.goal_t = max(left, key=lambda d: d["x"]), elapsed
@@ -362,6 +395,7 @@ class PathFollower:
     STEP_EVERY = 1.25                     # s: more often, and a walking king looks stalled
     REACH = (350, 150, 1170, 600)         # finger area of a detour: no button inside
     ON_IT, TAP = 25, 0.08                 # px, s: see _go()
+    LAST = 230                            # px: from here he gets there before the next frame is acted on
 
     def __init__(self, touch, vision, detector=None):
         self.t, self.v = touch, vision
@@ -378,6 +412,7 @@ class PathFollower:
         self.way = 1            # 1 = to the castle, -1 = back for a treasure
         self.reached = False    # was at the castle once: the match can end at any moment
         self.start_t = None
+        self.settle = 0         # steps after a turn or detour in which the icon still shows the old walk
 
     def _hold(self, x, y):
         kx, ky = TreasureSeeker.KING
@@ -386,7 +421,8 @@ class PathFollower:
 
     def _go(self, spot, frame_t):
         """One step of a detour: a tap on the spot, so that he stops there however fast he is (330 px/s
-        usually, up to 950). The picture is ~0.5 s old, so the spot is first moved by what he walked since."""
+        usually, up to 950). The picture is ~0.5 s old, so the spot is first moved by what he walked since.
+        True when he is there."""
         now = time.time()
         mx, my = self.walk.moved(frame_t, now, self.seeker.pace)
         x, y = spot[0] - mx, spot[1] - my
@@ -395,11 +431,15 @@ class PathFollower:
         if self.t.is_down:
             self.t.up()
         elif d < self.ON_IT:
-            return      # his last tap ends there
+            return True     # his last tap ends there
         self.walk.command(now, ax - TreasureSeeker.KING[0], ay - TreasureSeeker.KING[1], tap=True)
         self.t.down(ax, ay)
         time.sleep(self.TAP)
         self.t.up()
+        if d > self.LAST or self.seeker.pace < 0.5 or (ax, ay) != (int(x), int(y)):    # far, blocked or out of reach
+            return False
+        time.sleep(max(0, d / Walk.SPEED - self.TAP))
+        return True
 
     def _aim(self, spot):
         """The finger position for a spot: on it, or on the edge of REACH in its direction."""
@@ -464,6 +504,7 @@ class PathFollower:
             way = -1 if self.map.back(x, now - (self.start_t or now)) else 1
             if way != self.way:     # turn round
                 self.way, self.heading, self.tried, self.last_x = way, (self.heading + 180) % 360, [], None
+                self.settle = 1
                 self.at_castle, due, self.last_step = False, True, now
             was = self.seeker.target
             try:
@@ -474,8 +515,19 @@ class PathFollower:
                 self.detector, spots = None, []
             spot = self.seeker.update(spots, frame_t or now, self.walk)
             if spot:
-                self._go(spot, frame_t or now)
-                self.last_x, self.tried = None, []      # progress on the path starts anew afterwards
+                there = self._go(spot, frame_t or now)
+                self.last_x, self.tried, self.settle = None, [], 1      # progress starts anew afterwards
+                if not there:
+                    return
+                now = time.time()
+                self.seeker.reached(now)
+                self.map.reached(x, now - (self.start_t or now))
+                if self.way < 0 and not self.map.goal:
+                    self.way, self.heading = 1, (self.heading + 180) % 360
+                self.last_step = now
+                if self.at_castle:
+                    return
+                self._hold(*self._target(self.heading))     # on along the path without a stop
                 return
             if was is not None:                         # detour just ended: back to the path at once
                 due, self.last_step = True, now
@@ -490,6 +542,10 @@ class PathFollower:
             self.stop()
             self.t.keys("567")
             self.last_x = x
+            return
+        if self.settle:
+            self.settle -= 1
+            self._hold(*self._target(self.heading))
             return
         if x is None or self.last_x is None:
             self.last_x = x if x is not None else self.last_x
