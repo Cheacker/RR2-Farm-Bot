@@ -144,7 +144,8 @@ class ADBController:
             return None
         return cv2.imdecode(np.frombuffer(img_bytes, np.uint8), cv2.IMREAD_COLOR)
 
-    def current_screen(self, retries=4):
+    def current_screen(self, retries=4, any_light=False):
+        """any_light: also return (almost) black or white pictures; ads can look like that."""
         if not self.device:
             return None
         wait = self.last_capture + self.capture_pace - time.time()
@@ -163,7 +164,7 @@ class ADBController:
                     continue
                 self.capture_count += 1
                 self.capture_seconds += time.perf_counter() - t0
-                if img is not None and 5 < img.mean() < 250:
+                if any_light or 5 < img.mean() < 250:
                     return img
                 if attempt < retries - 1:
                     time.sleep(0.15)
@@ -211,14 +212,15 @@ class ADBController:
         return window.split("/")[0] if window else None
 
     def focused_window(self):
-        """'package/activity' of the window that has focus, or None."""
+        """'package/activity' of the window that has focus (none has: of the app in front), or None."""
         if not self.device:
             return None
         try:
-            out = self._sh("dumpsys window windows | grep -E 'mCurrentFocus'")
-            for token in out.replace("}", " ").split():
-                if "/" in token and "." in token:
-                    return token
+            out = self._sh("dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp'")
+            for line in sorted(out.splitlines(), key=lambda s: "mFocusedApp" in s):
+                for token in line.replace("}", " ").split():
+                    if "/" in token and "." in token:
+                        return token
         except Exception as e:
             print(f"[ADB] focused_window failed: {e}")
         return None

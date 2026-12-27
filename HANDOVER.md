@@ -74,6 +74,10 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
 - Some ads need skip first, then X. Ads took 25 s to about 2.5 min; after `VIDEO_MAX` (240 s) the game is restarted and
   that chest is lost until the next look. The one ad that never closed (Hero Wars) showed no X on its last frame.
 - **New ad that doesn't close:** its frames (every ~5 s, last 15 ads) are in `logs/ads/<time>/`; add its icon or text there.
+- 2026-12-27, packaged app: a Fyber ad (`InneractiveFullscreenAdActivity`) stayed open for 240 s and only its first frame was
+  saved. The bot skipped the rest without a word: either the picture was almost black or white (`current_screen` drops
+  those) or no window had focus. Both are handled and logged now (`any_light`, `mFocusedApp`); which one it was is unknown
+  and that ad has not come again. The next live ad closed at 36 s, game back at 39 s.
 - Closing late loses the chest: when an ad stayed open for minutes, the game reconnected and gave no reward.
 
 ## 4. Kayıtlar
@@ -207,7 +211,7 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
 ### Rewards, daily limit, farming fallback, gems only (2026-12-27)
 
 - **Daily limit:** 80 since March 2024 (official patch note). It counts **collected** treasures, not dropped ones: drops
-  faded out after 59-65 collected on 25, 26 and 27 December, while 66 to ~176 had dropped. It fades (0.4 per match), it
+  faded out after about 55-65 collected on 25, 26 and 27 December, while 66 to ~176 had dropped. It fades (0.4 per match), it
   does not stop. The day changes between 20:12 and 00:11 UTC; midnight UTC is assumed (`treasure_log.day_start`).
 - Pace before the limit: 4-5 drops and ~5 collected per match, ~110 an hour, so a day's treasures take 35-45 minutes.
 - **Result list:** the panel shows three rows and scrolls to its end; gems, food and pearls stand on top and used to go

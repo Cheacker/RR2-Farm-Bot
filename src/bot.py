@@ -867,6 +867,7 @@ class RR2Bot:
                 continue
             in_game = 0
             if not window:
+                print(f"[VIDEO] no window in front after {waited:.0f} s")
                 continue
             seen, self._no_ad = True, 0
             if not window.startswith(RR2_PACKAGE):
@@ -879,8 +880,9 @@ class RR2Bot:
                     self.adb.bring_to_front(RR2_PACKAGE)
                 continue
             away = 0
-            screen = self.adb.current_screen()
+            screen = self.adb.current_screen(any_light=True)
             if screen is None:
+                print(f"[VIDEO] no picture after {waited:.0f} s")
                 continue
             if waited - last_shot >= 5:       # material for icons the bot doesn't know yet
                 last_shot = waited
