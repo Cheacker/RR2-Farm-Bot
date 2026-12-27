@@ -94,7 +94,8 @@ MINUS_LEFT_COORDS  = (810, 226)
 MINUS_RIGHT_COORDS = (1084, 226)
 PLUS_LEFT_COORDS   = (985, 229)
 PLUS_RIGHT_COORDS  = (1258, 226)
-IN_GAME_TAP_COORDS = (10, 10) # (1130, 274) for real tap on map
+IN_GAME_TAP_COORDS = (10, 10) # drop trophies only
+FARM_PACE = 0.6             # s between pictures while the king walks in normal farming
 GEAR_SET_1_COORDS  = (226, 818)
 GEAR_SET_2_COORDS  = (298, 820)
 GEAR_SET_3_COORDS  = (366, 818)
@@ -1360,6 +1361,9 @@ class RR2Bot:
             if self._mode == "treasure":
                 self._start_treasure_match()
                 return
+            if not self._drop_trophies:
+                self._start_farm_match()
+                return
             self.adb.tap(*ARCHER_COORDS)
             time.sleep(0.3)
             self.adb.tap(*SECOND_TROOP_SLOT_COORDS)
@@ -1453,16 +1457,22 @@ class RR2Bot:
             self._restart_game("IN_GAME: match timeout")
             self.state = State.HOME
             return
-        if now - self._last_tap >= 1:
+        walking = not self._drop_trophies
+        if not walking and now - self._last_tap >= 1:
             self._last_tap = now
             self.adb.tap(*IN_GAME_TAP_COORDS)
             print(f"Tapped: {IN_GAME_TAP_COORDS}")
 
-        if screen is not None and now - self._last_end_check >= 3:
+        # walking: looked for in every picture, a key or touch on the result screen would skip it
+        if screen is not None and (walking or now - self._last_end_check >= 3):
             self._last_end_check = now
             continue_pos = self.vision.find_template(screen, "btn_continue", threshold=0.95)
             if continue_pos:
                 print("[IN_GAME] Match ended, going to result screen...")
+                if self._follower:
+                    self._follower.stop()
+                    print(f"[KING] farm match: {'at the castle' if self._follower.reached else 'on the way'}, "
+                          f"icon x={self._follower.max_x}, {now - self._in_game_start:.0f} s")
                 if self._match_outcome is None:
                     self._match_outcome = "finished"
                 self.adb.tap(continue_pos[0], continue_pos[1])
@@ -1475,10 +1485,28 @@ class RR2Bot:
             # sat untouched until the 3-minute timeout restarted the whole game.
             retreat = self.vision.find_template(screen, "btn_retreat", threshold=0.85)
             if retreat:
+                if self._follower:
+                    self._follower.stop()
                 self._match_outcome = "hero_died"
-                self._event("hero_died", "tapping RETREAT")
+                self._event("hero_died", "tapping RETREAT" + (f" (icon x={self._follower.max_x})" if self._follower else ""))
                 self.adb.tap(*retreat)
                 time.sleep(1.5)
+                return
+        if walking and screen is not None:
+            if self._follower is None:      # e.g. resynced into a running match
+                self._start_farm_match()
+                return
+            self._follower.step(screen, self.adb.last_capture)
+
+    def _start_farm_match(self):
+        """Normal farming: the king walks to the castle as in treasure mode, without looking for treasures. The
+        defender's beast only comes out after the first crown, and a season quest asks for beasts (user, 2026-12-27)."""
+        self._follower = PathFollower(self.adb.touch(), self.vision)
+        self._follower.start()
+        self.adb.capture_pace = FARM_PACE
+        self._in_game_start = self._last_in_game_find_state = time.time()
+        self._match_outcome = None
+        self.state = State.IN_GAME
 
     # ── Treasure mode ─────────────────────────────────────────────────────────
     def _choose_mode(self):

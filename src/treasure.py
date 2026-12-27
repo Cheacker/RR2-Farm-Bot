@@ -586,7 +586,7 @@ class PathFollower:
             self.max_x = x if self.max_x is None else max(self.max_x, x)
         if self.way > 0 and x is not None and x >= (self.CASTLE_X if self.at_castle else self.END_X):
             if not self.at_castle:
-                print(f"[TREASURE] king at the castle (icon x={x}) -> finger up, spells only")
+                print(f"[KING] king at the castle (icon x={x}) -> finger up, spells only")
             self.at_castle = self.reached = True
             self.stop()
             self.t.keys("567")
@@ -614,7 +614,7 @@ class PathFollower:
             self.heading = cand[0] if cand else 90 if self.way > 0 else 270
             if not cand:
                 self.tried = []
-            print(f"[TREASURE] king stalled at x={x} ({dx:+d}), heading {old} -> {self.heading}")
+            print(f"[KING] king stalled at x={x} ({dx:+d}), heading {old} -> {self.heading}")
         self.last_x = x
         self._hold(*self._target(self.heading))
 
