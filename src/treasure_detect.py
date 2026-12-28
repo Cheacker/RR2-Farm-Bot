@@ -18,7 +18,7 @@ IOU = 0.7
 TREASURE, SPARK, BEAM = 0, 1, 2
 HUD = ((0, 0, 400, 140), (1210, 0, 1600, 200))  # portraits and boost cards: false alarms sit on them
 GEM_MODEL = os.path.join(ROOT, "models", "gem.npz")     # weights of a linear classifier on gem_features()
-GEM_SURE = 0.8
+GEM, GEM_SURE = 0.8, 0.98  # below GEM_SURE it can be a pearl half behind a button or an effect: "gem?"
 MERGE = 60          # px: a treasure and the foot of its beam are one spot
 
 
@@ -96,13 +96,15 @@ class TreasureDetector:
                 found.append((int(c), float(score[i[j]]), box, foot))
         return sorted(found, key=lambda d: -d[1])
 
-    def is_gem(self, crop):
+    def kind(self, crop):
+        """Returns "gem", "gem?" (believe it when a second frame says so too) or "other"."""
         if self._gem is None:
-            return False
-        return bool(1 / (1 + np.exp(-(gem_features(crop) @ self._gem["w"] + self._gem["b"]))) >= GEM_SURE)
+            return "other"
+        p = 1 / (1 + np.exp(-(gem_features(crop) @ self._gem["w"] + self._gem["b"])))
+        return "gem" if p >= GEM_SURE else "gem?" if p >= GEM else "other"
 
     def spots(self, frame, conf=CONF):
-        """[(x, y, score, kind)]: places to walk to, i.e. treasures and beam feet, merged. Kind: "gem", "other", or
+        """[(x, y, score, kind)]: places to walk to, i.e. treasures and beam feet, merged. Kind: see kind(), or
         None for a beam whose treasure can't be seen."""
         out = []
         for c, s, (x1, y1, x2, y2), foot in self.detect(frame, conf):
@@ -112,7 +114,7 @@ class TreasureDetector:
             kind = None
             crop = frame[max(0, int(y1)):int(y2), max(0, int(x1)):int(x2)]
             if c == TREASURE and min(crop.shape[:2]) >= 10:
-                kind = "gem" if self.is_gem(crop) else "other"
+                kind = self.kind(crop)
             if any(x1 <= x <= x2 and y1 <= y <= y2 for x1, y1, x2, y2 in HUD):
                 continue
             same = next((i for i, o in enumerate(out) if np.hypot(x - o[0], y - o[1]) <= MERGE), None)

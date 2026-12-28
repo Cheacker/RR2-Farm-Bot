@@ -331,6 +331,8 @@ class TreasureMap:
                 if st[i][cv2.CC_STAT_AREA] >= 70 and st[i][cv2.CC_STAT_HEIGHT] >= 12]
 
     def update(self, xs, king):
+        if not xs and sum(d["seen"] >= 2 for d in self.dots) >= 2:
+            return      # all of them at once: the bar is gone (end of the match), nothing was picked up
         xs, pairs = list(xs), sorted((abs(x - d["x"]), i, x) for i, d in enumerate(self.dots) for x in xs)
         found = {}
         for off, i, x in pairs:     # each dot takes the nearest one of its own: two treasures can lie close together
@@ -419,7 +421,8 @@ class PathFollower:
     REACH = (350, 150, 1170, 600)         # finger area of a detour: no button inside
     ON_IT, TAP = 25, 0.08                 # px, s: see _go()
     LAST = 230                            # px: from here he gets there before the next frame is acted on
-    LANE, AHEAD, LEAN = 130, 330, 35      # px, px, degrees: gems_only, see _around()
+    CLEAR, AHEAD, LEAN = 170, 420, 70     # px, px, degrees (at most): gems_only, see _around()
+    FORGET = 3                            # frames a treasure to avoid is remembered without being seen
     HURT = 0.8                            # health below this: heal now, he can lose half of it in one second
 
     def __init__(self, touch, vision, detector=None, gems_only=False):
@@ -433,7 +436,9 @@ class PathFollower:
         self.last_step = 0
         self.no_icon = 0        # frames in a row without the king's icon on the top bar
         self.gems_only = gems_only and self.detector is not None
-        self.others = []        # gems_only: the treasures to walk around, from the last frame
+        self.others = []        # gems_only: the treasures to walk around: tracks of self.avoid
+        self.avoid = TreasureSeeker()   # only follows them from frame to frame, never picks a target
+        self.leaning = 0        # steps in a row in which he walked around one
         self.walk = Walk()
         self.map = TreasureMap()
         self.way = 1            # 1 = to the castle, -1 = back for a treasure
@@ -490,16 +495,33 @@ class PathFollower:
         return int(min(x2, max(x1, x))), int(min(y2, max(y1, y)))
 
     def _around(self, r):
-        """Heading r (radians), turned a little away from the nearest treasure lying in the way."""
+        """Heading r (radians), turned away from the nearest treasure in the way, as far as it takes to pass it
+        CLEAR px away. He keeps to the side he chose first."""
         kx, ky = TreasureSeeker.KING
         ux, uy = math.cos(r), -math.sin(r)
         near = None
-        for x, y in self.others:
-            ahead = (x - kx) * ux + (y - ky) * uy
-            side = (x - kx) * uy - (y - ky) * ux        # > 0: on his left
-            if 0 < ahead <= self.AHEAD and abs(side) <= self.LANE and (near is None or ahead < near[0]):
-                near = ahead, side
-        return r if near is None else r + math.radians(-self.LEAN if near[1] > 0 else self.LEAN)
+        for tr in self.others:
+            x, y = tr["x"] - kx, tr["y"] - ky
+            mx, my = self.walk.moved(self.avoid.last_t, time.time(), self.avoid.pace)   # since the picture was taken
+            x, y = x - mx, y - my
+            ahead, side = x * ux + y * uy, x * uy - y * ux      # side > 0: on his left
+            if 0 < ahead <= self.AHEAD and abs(side) < self.CLEAR and (near is None or ahead < near[0]):
+                near = ahead, side, tr
+        if near is None:
+            return r
+        ahead, side, tr = near
+        sign = tr.setdefault("lean", -1 if side > 0 else 1)
+        turn = math.asin(min(1, self.CLEAR / math.hypot(ahead, side))) + sign * math.atan2(side, ahead)
+        return r + sign * min(math.radians(self.LEAN), max(0, turn))
+
+    def _note_others(self, spots, frame_t):
+        """gems_only: follows every treasure that is not known to be a gem, also one of which only the beam shows.
+        A "gem?" starts no new track, but one that was something else before stays one to avoid."""
+        gems = [s for s in spots if s[3] == "gem"]
+        self.avoid._follow([s for s in spots if s[3] not in ("gem", "gem?")], frame_t, self.walk)
+        self.avoid.tracks = [tr for tr in self.avoid.tracks if tr["miss"] < self.FORGET
+                             and all(math.dist((tr["x"], tr["y"]), g[:2]) > self.CLEAR for g in gems)]
+        self.others = self.avoid.tracks
 
     @staticmethod
     def _adiff(a, b):
@@ -558,8 +580,10 @@ class PathFollower:
                 self.detector.broken = True
                 self.detector, spots = None, []
             if self.gems_only:
-                before, self.others = bool(self.others), [s[:2] for s in spots if s[3] == "other"]
-                spots = [s for s in spots if s[3] == "gem"]
+                before = bool(self.others)
+                self._note_others(spots, frame_t or now)
+                # score 0: the seeker goes there only after a second sighting
+                spots = [s if s[3] == "gem" else (*s[:2], 0, s[3]) for s in spots if s[3] in ("gem", "gem?")]
             spot = self.seeker.update(spots, frame_t or now, self.walk)
             if spot:
                 there = self._go(spot, frame_t or now)
@@ -601,7 +625,9 @@ class PathFollower:
             self._hold(*self._target(self.heading))
             return
         dx = (x - self.last_x) * self.way       # progress in the direction he should go
-        if dx >= 3:
+        r = math.radians(self.heading)
+        self.leaning = self.leaning + 1 if self.gems_only and self._around(r) != r else 0
+        if dx >= 3 or 0 < self.leaning <= 2:    # walking around a treasure is slow: no other heading at once
             self.tried = []
         else:
             self.tried.append(self.heading)

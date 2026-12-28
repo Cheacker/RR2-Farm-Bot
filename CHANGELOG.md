@@ -9,6 +9,7 @@
 - You see how many treasures it collected, how many per hour and today, and a list of everything it won in this run and today.
 - When the day's treasures run dry the bot can switch to normal farming on its own, and back the next day. You can turn that off.
 - "Only gems": the king goes to gems and avoids the other treasures, so more of the daily limit is gems.
+- The number of collected treasures is right: the ones still lying there at the end of a match no longer count.
 - Farming: the king now walks to the castle instead of waiting at the start, so the beasts of the season quest come out.
 - Farming: the bot finds its next opponent faster, because it looks at every player on the screen before it scrolls.
 - The window opens, changes its theme and resizes in one piece instead of block by block.

@@ -1739,7 +1739,8 @@ class RR2Bot:
             dropped, collected = f.map.dropped, f.map.collected()
             if items is not None:       # the list is exact for runes; gems and pearls of a match are added up in one row
                 listed = sum(i["amount"] if i["kind"].startswith("rune") else 1 for i in items)
-                collected = max(collected, listed) if items else 0
+                stacked = any(not i["kind"].startswith("rune") for i in items)
+                collected = max(collected, listed) if stacked else listed
                 dropped = max(dropped, collected)
             try:
                 treasure_log.write_match(bid, trophies, self._match_outcome, f.max_x or "", now - self._in_game_start,

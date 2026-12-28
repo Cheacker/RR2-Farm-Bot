@@ -221,15 +221,28 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
 - **`--farm-when-dry`** (`_choose_mode`, asked at HOME before every match): the last 5 treasure matches of today dropped 3 or
   fewer in total -> normal farming until the next day; no favorite to attack -> farming for 30 min. The decision comes
   from `treasures.csv`, so it survives a restart of the bot.
-- **`--gems-only`:** gems are ~4.5 % of the treasures, 12-60 gems each. `TreasureDetector.is_gem` (linear classifier on colors and
-  edges of the box, `models/gem.npz`) found 71 of 78 with 12 false of 1,926 on matches it was not trained on; training
-  script `dataset/gem/train_gem.py` (local). The king goes to gems only, never back, and `_around` turns his heading 35
-  degrees away from another treasure in his way. He still walks over some of them.
-  Played 11 matches on 27 December, late in the day's treasures: 12 dropped, none a gem, 1 picked up by accident. On recorded
-  frames of 24 matches 20 of 21 "gem" detections were gems (partly training data). **Live test 2026-12-28**
-  (new treasure day, 16 matches, 41 min): gems picked up in 3 matches (64 + 29 + 30), each after a detour to one. In the recorded
-  frames all 9 gem detections were real gems; one detour (1.1 s) went to something that was no gem or was missed. 51 treasures dropped,
-  26 were collected, so many others still lie on his way and count for the daily limit.
+- **`--gems-only`:** gems are ~4.5 % of the treasures, 12-60 gems each. The king goes to gems only and never back.
+  - **Telling gems** (`TreasureDetector.kind`, linear classifier on colors and edges of the box, `models/gem.npz`, training script
+    `dataset/gem/train_gem.py`, local): on matches it was not trained on, 71 of 78 gems with 12 false of 1,926 at 0.80,
+    54 with 2 false at 0.98. From `GEM_SURE` 0.98 it is a "gem" and he goes at once; 0.80-0.98 is a "gem?": he goes after a
+    second sighting. Reason: a pearl half behind a button or an effect looks like a gem for one frame.
+    Retraining with those crops or with artificially covered ones brought nothing (more false ones on the old matches).
+  - **Avoiding the others** (`_note_others`, `_around`): every treasure not known to be a gem is followed from frame to frame, also
+    one of which only the beam shows, and remembered for 3 frames. He turns as far as it takes to pass `CLEAR` 170 px
+    away (at most 70 degrees), from 420 px on. Where the path is narrow or one drops right before him he still takes it.
+  - **Live tests 2026-12-28**, 16 matches each, other treasures counted as rows of the result list:
+
+    | | rows of gems | other rows | dots seen | detours to no gem | deaths |
+    |---|---|---|---|---|---|
+    | old avoiding (35 degrees) | 3 (64 + 29 + 30) | 14 | 62 | 1 | 0 |
+    | new avoiding, before "gem?" | 0 | 12 | 65 | 6 | 2 |
+
+    The difference 14 to 12 can be chance. All 6 matches with a false detour brought other treasures; 3 of the detours
+    went to a half-covered pearl, 1 to a half-covered rune, 2 are not in the recorded frames. Neither death had to do with the avoiding: nothing to avoid near him, usual heading. Replayed with
+    "gem?", the 3 gem matches still start their detour in the same frame, and none of the 5 false gems found in the
+    second test's recorded frames starts one. **"gem?" itself is not yet tested in live matches.**
+  - `collected()` used to count the dots left at the match end as picked up, because the whole bar vanishes then (fixed
+    2026-12-28). Older `collected` values in `treasures.csv` are too high.
 - Frames and result screens are saved only with `--save-frames` (8 GB of pictures are nothing for a player's PC).
 
 ### Treasure detection (data stage, 2026-11-28)
