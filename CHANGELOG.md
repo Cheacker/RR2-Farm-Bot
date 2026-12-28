@@ -1,6 +1,6 @@
 # Release notes
 
-## 0.6.0 (not released yet)
+## 0.6.0
 
 - The license is now AGPL-3.0 (it was MIT): everyone may use, change and share the bot, as long as they share their source
   code under the same license.
