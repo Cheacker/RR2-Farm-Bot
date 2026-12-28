@@ -229,7 +229,7 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   frames of 24 matches 20 of 21 "gem" detections were gems (partly training data). **Live test 2026-12-28**
   (new treasure day, 16 matches, 41 min): gems picked up in 3 matches (64 + 29 + 30), each after a detour to one. In the recorded
   frames all 9 gem detections were real gems; one detour (1.1 s) went to something that was no gem or was missed. 51 treasures dropped,
-  26 were collected, so many others still lie on his way and count for the daily limit: repeat right after the day change (~4 matches per gem expected).
+  26 were collected, so many others still lie on his way and count for the daily limit.
 - Frames and result screens are saved only with `--save-frames` (8 GB of pictures are nothing for a player's PC).
 
 ### Treasure detection (data stage, 2026-11-28)
