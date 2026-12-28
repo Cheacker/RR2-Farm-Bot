@@ -226,8 +226,10 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   script `dataset/gem/train_gem.py` (local). The king goes to gems only, never back, and `_around` turns his heading 35
   degrees away from another treasure in his way. He still walks over some of them.
   Played 11 matches on 27 December, late in the day's treasures: 12 dropped, none a gem, 1 picked up by accident. On recorded
-  frames of 24 matches 20 of 21 "gem" detections were gems (partly training data). **Picking up a gem in a live match is
-  still untested**: repeat right after the day change (~4 matches per gem expected).
+  frames of 24 matches 20 of 21 "gem" detections were gems (partly training data). **Live test 2026-12-28**
+  (new treasure day, 16 matches, 41 min): gems picked up in 3 matches (64 + 29 + 30), each after a detour to one. In the recorded
+  frames all 9 gem detections were real gems; one detour (1.1 s) went to something that was no gem or was missed. 51 treasures dropped,
+  26 were collected, so many others still lie on his way and count for the daily limit: repeat right after the day change (~4 matches per gem expected).
 - Frames and result screens are saved only with `--save-frames` (8 GB of pictures are nothing for a player's PC).
 
 ### Treasure detection (data stage, 2026-11-28)
@@ -387,6 +389,16 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   in the test frames (the log does not look for one).
 - Key E (green ogre, no gem price) calls an "Avenger", not the beast. Tried in 3 matches, not used by the bot: its cost is unknown.
 - Test script: `dataset/detour/farm_test.py <matches> <folder>` (local only).
+
+### Searching an opponent in the ranked list (2026-12-28)
+
+- Loop time rose from 83-86 s (median, 17-19 Dec) to 102 s. Phase by phase only the search was slower: 12 s -> 29 s. The top of the
+  list is always the same few unattackable or active players; after 4 of them the bot scrolled (5-8 s) without looking at rows 5
+  and 6, then went on with the rows of the old picture and sometimes tapped the wrong player.
+- Now all rows of a picture are read before scrolling, and after a scroll a new picture is taken. 10 matches: median loop
+  80 s without the first one, no scroll needed (without the free chest video; small sample).
+- The list is back at its top after every visit to an opponent. `_scroll_count` = pages with nobody left, `_list_page` = page it
+  shows now; the difference is scrolled. Tested with `FORCE=2` in `dataset/detour/farm_test.py` (local only).
 
 ## 7. Control panel app and release (2026-12-18)
 

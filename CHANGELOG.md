@@ -10,6 +10,7 @@
 - When the day's treasures run dry the bot can switch to normal farming on its own, and back the next day. You can turn that off.
 - "Only gems": the king goes to gems and avoids the other treasures, so more of the daily limit is gems.
 - Farming: the king now walks to the castle instead of waiting at the start, so the beasts of the season quest come out.
+- Farming: the bot finds its next opponent faster, because it looks at every player on the screen before it scrolls.
 - The window opens, changes its theme and resizes in one piece instead of block by block.
 - The Studio theme has a new look: a glowing background, see-through cards and shining buttons.
 - Free chest video: the bot also handles ads whose screen is almost black or white.

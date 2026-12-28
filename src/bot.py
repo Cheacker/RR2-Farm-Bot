@@ -199,7 +199,8 @@ class RR2Bot:
         self._last_end_check    = 0
         self._last_tap          = 0
         self._skip_top          = 0
-        self._scroll_count      = 0
+        self._scroll_count      = 0   # pages of the ranked list with nobody left to attack
+        self._list_page         = 0   # page the list is on now; it starts at the top again after every visit
         self._chest_taps        = 0
         self._match_count       = 0
         self._start_time        = time.time()
@@ -1057,7 +1058,7 @@ class RR2Bot:
             return
         for _ in range(times):
             self.adb.swipe(650, 600, 650, 300, 300)
-            time.sleep(2)
+            time.sleep(1)
             self.adb.tap(800, 806)
         # Guard the blind confirm tap — if we are actually on the attack-prep
         # screen this coordinate is "New Opponent" (unfiltered reroll, costs trophies).
@@ -1257,19 +1258,22 @@ class RR2Bot:
                 self._skip_top += 1
                 reason = "Unattackable" if unattackable else "Active"
                 print(f"  → {reason}, skipping. skip={self._skip_top}")
-                if self._skip_top >= 4:
-                    self._scroll_count += 1
-                    print(f"[FILTERED_RANKS] skip={self._skip_top} >= 4, scrolling x{self._scroll_count}...")
-                    self._scroll_list(self._scroll_count, before_screen=screen)
                 continue
             print(f"[FILTERED_RANKS] Tapping: {sword_pos}")
             self._current_target = name
+            self._list_page = 0
             self.adb.tap(sword_pos[0], sword_pos[1])
             time.sleep(0.1)
             self.state = State.ATTACK_PREP
             self._attack_prep_start = time.time()
             return
-        print(f"[FILTERED_RANKS] All swords active/skipped, skip={self._skip_top}")
+        # Nobody to attack in this picture. Scroll once every row was looked at, and look again with a new
+        # picture: rows of the old one are somewhere else after the scroll (it used to tap those).
+        self._scroll_count += 1
+        times = max(1, self._scroll_count - self._list_page)
+        self._list_page += times
+        print(f"[FILTERED_RANKS] All swords active/skipped, scrolling x{times}...")
+        self._scroll_list(times, before_screen=screen)
 
     # ── ATTACK_PREP ───────────────────────────────────────────────────────────
     def handle_attack_prep(self, screen):
