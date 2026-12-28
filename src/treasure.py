@@ -29,7 +29,7 @@ def _gray(img):
 class TreasureBases:
     """Favorite bases recognised by an image of their name (OCR can't read many of the
     names, e.g. Vietnamese or the italic list font). Persists attack history and the
-    bases where the king died on the path twice (those are never attacked again)."""
+    bases where the king died on the path twice in a row (those are never attacked again)."""
 
     def __init__(self):
         os.makedirs(BASES_DIR, exist_ok=True)
@@ -94,7 +94,7 @@ class TreasureBases:
         self._save()
 
     def note_path_death(self, bid, reason, limit=2):
-        """Count a death on the path (before the castle); ban the base at `limit`. Returns True if banned."""
+        """Count a death on the path (before the castle); ban the base at `limit` in a row. Returns True if banned."""
         m = self.meta[bid]
         m["path_deaths"] = m.get("path_deaths", 0) + 1
         if m["path_deaths"] >= limit:
@@ -102,6 +102,11 @@ class TreasureBases:
             return True
         self._save()
         return False
+
+    def note_castle(self, bid):
+        """He got through: the deaths before it no longer count."""
+        if self.meta.get(bid, {}).pop("path_deaths", 0):
+            self._save()
 
     def seen_active(self, bid):
         self.meta[bid]["seen_active"] = time.time()   # in memory; saved with the next write

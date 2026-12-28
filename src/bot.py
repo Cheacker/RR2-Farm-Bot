@@ -1582,7 +1582,7 @@ class RR2Bot:
 
     def handle_favorites(self, screen):
         """Pick a favorite base: active (yellow swords), trophies ≤ --treasure-max-trophies,
-        not banned (king died on its path twice), least recently attacked first."""
+        not banned (king died on its path twice in a row), least recently attacked first."""
         if not self.vision.find_template(screen, "title_favorites", threshold=0.85):
             self._nav_miss += 1
             self._anchor_miss_streak += 1
@@ -1736,6 +1736,8 @@ class RR2Bot:
             time.sleep(3)   # reward counters animate; the panel scrolls to the treasures
             items = self._read_treasures()
             bid, trophies = self._target_base or ("?", "")
+            if f.reached:
+                self.bases.note_castle(bid)
             dropped, collected = f.map.dropped, f.map.collected()
             if items is not None:       # the list is exact for runes; gems and pearls of a match are added up in one row
                 listed = sum(i["amount"] if i["kind"].startswith("rune") else 1 for i in items)

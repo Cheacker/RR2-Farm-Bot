@@ -142,7 +142,8 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
 - In-match input is a real finger (`ADBController.touch()` → `TouchInput`, sendevent on the multitouch device).
   `input tap/swipe` don't steer the king. Keys via the same device; 9/0 not mapped (gem boosts).
 - `PathFollower`: icon `icon_king_progress` x on the top bar = progress. Keep heading while it grows, else nearest
-  untried heading. Every card is cast first, the king walks off 2 s later (walking at once missed the treasures by the gate). x ≥ 1120 = castle → finger up, spells only. Owner online ("Take me back") skips the base for 15 min. Death before the castle counts (`path_deaths` in bases.json); the 2nd bans the base; at the castle
+  untried heading. Every card is cast first, the king walks off 2 s later (walking at once missed the treasures by the gate). x ≥ 1120 = castle → finger up, spells only. Owner online ("Take me back") skips the base for 15 min. Death before the castle counts (`path_deaths` in bases.json); the 2nd in a row bans the base, reaching the castle
+  clears the count (`note_castle`); at the castle
   it counts as success (user).
 - **Deaths on the path** (looked into 2026-12-27; all recorded ones are on b013): the king is almost always at full health,
   then loses half of it within a second. The heal (key 5) was pressed on the fixed rhythm only, 3.8 s (median) after it was
@@ -236,11 +237,15 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
     |---|---|---|---|---|---|
     | old avoiding (35 degrees) | 3 (64 + 29 + 30) | 14 | 62 | 1 | 0 |
     | new avoiding, before "gem?" | 0 | 12 | 65 | 6 | 2 |
+    | new avoiding, with "gem?" | 1 | 7 | 53 | 0 | 0 |
 
     The difference 14 to 12 can be chance. All 6 matches with a false detour brought other treasures; 3 of the detours
     went to a half-covered pearl, 1 to a half-covered rune, 2 are not in the recorded frames. Neither death had to do with the avoiding: nothing to avoid near him, usual heading. Replayed with
     "gem?", the 3 gem matches still start their detour in the same frame, and none of the 5 false gems found in the
-    second test's recorded frames starts one. **"gem?" itself is not yet tested in live matches.**
+    second test's recorded frames starts one. In the live test with "gem?" (16 matches,
+    2026-12-28) nothing went wrong, but no frame showed a "gem" or "gem?" at all, so the second sighting never had to
+    decide. The one gem of that test was picked up by chance: it lay on the road among effects and no frame's spot was
+    taken for a gem. Other treasures picked up per dot: 14/62, 12/65, 7/53; few matches, chance is not ruled out.
   - `collected()` used to count the dots left at the match end as picked up, because the whole bar vanishes then (fixed
     2026-12-28). Older `collected` values in `treasures.csv` are too high.
 - Frames and result screens are saved only with `--save-frames` (8 GB of pictures are nothing for a player's PC).
