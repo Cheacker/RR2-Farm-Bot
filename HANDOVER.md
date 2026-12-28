@@ -382,6 +382,9 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
 - 8 test matches: all won, no death, 22-28 s each including the result screen, loop as before (~100 s). No beast came: probably none of
   these inactive low-trophy players has one. In all recorded treasure matches only b008, b011, b013
   and b016 had one: it came when the king was about halfway (icon x mostly 750-1000), after 18-35 s. None in 193 matches on the other bases.
+- Evening run of the packaged app (2026-12-27, 600 trophies): 70 of 70 matches finished, no death, no restart, median loop
+  101.9 s; the version without walking had 102.4 s over 70 matches. Matches took 19-50 s, median 22 s. No beast in the log or
+  in the test frames (the log does not look for one).
 - Key E (green ogre, no gem price) calls an "Avenger", not the beast. Tried in 3 matches, not used by the bot: its cost is unknown.
 - Test script: `dataset/detour/farm_test.py <matches> <folder>` (local only).
 
