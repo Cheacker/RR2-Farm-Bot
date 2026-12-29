@@ -1,6 +1,6 @@
 # Release notes
 
-## 0.6.1 (not released yet)
+## 0.7.0
 
 - "Only gems": the king no longer walks away from a gem that a spell hides for a moment, looks twice before he leaves its
   place, and goes back for a gem he left behind.
