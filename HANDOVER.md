@@ -267,6 +267,8 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
     Checked on the recorded frames (`gemreplay.py`: both lost gems get the right dot, no detour in the gem-less matches of tests S-V)
     and in the simulator (`gemsim.py`: 0.20-0.44 of the gems before, 0.29-0.50 after; other treasures 0.03-0.07 before,
     0.05-0.10 after). Both scripts: `dataset/detour/`, local.
+    5 live matches on 2026-12-29 (day used up, few treasures) ran without errors: 1 gem row (43), no detour in the last 3, 1 death
+    without a detour. Still to do: a longer live test on a fresh treasure day.
   - `collected()` used to count the dots left at the match end as picked up, because the whole bar vanishes then (fixed
     2026-12-28). Older `collected` values in `treasures.csv` are too high.
 - Frames and result screens are saved only with `--save-frames` (8 GB of pictures are nothing for a player's PC).
