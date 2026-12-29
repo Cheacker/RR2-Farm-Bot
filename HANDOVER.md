@@ -238,6 +238,8 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
     | old avoiding (35 degrees) | 3 (64 + 29 + 30) | 14 | 62 | 1 | 0 |
     | new avoiding, before "gem?" | 0 | 12 | 65 | 6 | 2 |
     | new avoiding, with "gem?" | 1 | 7 | 53 | 0 | 0 |
+    | same, 2026-12-29 night (12 matches) | 2 (35 + 14) | 16 | 54 | 2 | 0 |
+    | same, 2026-12-29 day (24 matches) | 1 (20) | 18 | 107 | 0 | 1 |
 
     The difference 14 to 12 can be chance. All 6 matches with a false detour brought other treasures; 3 of the detours
     went to a half-covered pearl, 1 to a half-covered rune, 2 are not in the recorded frames. Neither death had to do with the avoiding: nothing to avoid near him, usual heading. Replayed with
@@ -246,6 +248,13 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
     2026-12-28) nothing went wrong, but no frame showed a "gem" or "gem?" at all, so the second sighting never had to
     decide. The one gem of that test was picked up by chance: it lay on the road among effects and no frame's spot was
     taken for a gem. Other treasures picked up per dot: 14/62, 12/65, 7/53; few matches, chance is not ruled out.
+  - **Income:** 220 gems in the 84 matches of these five tests, 341 treasures dropped: 2.6 gems a match, about 50 on a day of
+    80 treasures. All of it came from 7 matches, so a single day can bring anything from 0 to over 100.
+  - **Open: gems seen but not picked up.** In the day test he turned off for real gems (checked in the frames) in two
+    matches, 7 detours, all logged "reached", and none brought a gem (`framesV/20261229_121943_b006`, `..._123645_b011`).
+    `PathFollower._go` returns True after the time the last tap should take, without seeing that he got there; probably
+    units or towers held him up. "reached" in the log is therefore no proof of a pickup. Next step: check the spot again
+    before leaving it, at least for gems.
   - `collected()` used to count the dots left at the match end as picked up, because the whole bar vanishes then (fixed
     2026-12-28). Older `collected` values in `treasures.csv` are too high.
 - Frames and result screens are saved only with `--save-frames` (8 GB of pictures are nothing for a player's PC).
