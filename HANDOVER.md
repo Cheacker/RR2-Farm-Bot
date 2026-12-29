@@ -59,6 +59,7 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
 - The TV icon on GET FREE CHEST showed 0/30 before and after a lost video; probably a daily limit, not confirmed.
 - Sometimes the game has no ad: GET FREE CHEST turns gray and nothing starts (`no ad started` after 20 s). The dialog
   stays open and the big X behind it does nothing, so `_close_daily_rewards` closes `btn_dialog_close` first.
+  At most `VIDEO_A_DAY` 25 per day of the game, counted from `events.csv` (`_videos_today`; user, 2026-12-29).
   It looks again after `VIDEO_RETRY` (5 min), up to 3 times in a row, then every 32 min. Seen 3 times (2026-12-25), each
   about a minute after a game start; the one 5-minute retry so far got an ad. Probably the ad was not loaded yet.
 - Live ad 2026-12-26: back at 35 s and 47 s did not close it, the X came at 56 s, a second X at 64 s, game back at 67 s.
@@ -222,9 +223,11 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   unread. `RR2Bot._read_treasures` reads from the end upwards, dragging the list down until the title shows;
   `rewards.merge` joins the views by comparing row pictures. The "+" is cut off before OCR (it was read as a 4).
 - `TreasureMap.dropped` / `collected()` count the dots of the top bar; amounts come from the result list.
-- **`--farm-when-dry`** (`_choose_mode`, asked at HOME before every match): the last 5 treasure matches of today dropped 3 or
-  fewer in total -> normal farming until the next day; no favorite to attack -> farming for 30 min. The decision comes
-  from `treasures.csv`, so it survives a restart of the bot.
+- **End of the treasure day** (`_choose_mode`, asked at HOME before every match; always on, the panel's choice and
+  `--farm-when-dry` were removed on 2026-12-29, user): the last 10 treasure matches of today dropped 15 or fewer in total
+  (`treasure_log.DRY_*`; 29-58 on a running day, 11-15 at the end of 27 December) -> normal farming until the next day; no
+  favorite to attack -> farming for 30 min. The decision comes from `treasures.csv`, so it survives a restart of the bot.
+  The panel shows it: activity line, "Doing now: Farming", "Today: N · finished".
 - **`--gems-only`:** gems are ~4.5 % of the treasures, 12-60 gems each. The king goes to gems only, and back only for a gem he left behind.
   - **Telling gems** (`TreasureDetector.kind`, linear classifier on colors and edges of the box, `models/gem.npz`, training script
     `dataset/gem/train_gem.py`, local): on matches it was not trained on, 71 of 78 gems with 12 false of 1,926 at 0.80,

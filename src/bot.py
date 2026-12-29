@@ -34,6 +34,7 @@ HEARTBEAT_EVERY = 2  # seconds between heartbeat writes
 VIDEO_EVERY     = 32 * 60  # seconds between two free chests for a video
 VIDEO_RETRY     = 5 * 60   # the game had no ad: look again after this long...
 VIDEO_RETRIES   = 3        # ...at most this many times in a row, then VIDEO_EVERY again
+VIDEO_A_DAY     = 25       # videos per day of the game, more are not watched (user, 2026-12-29)
 VIDEO_MIN       = 20       # the exit icon of an ad is not touched before this many seconds
 VIDEO_MAX       = 240      # an ad that can't be closed by then: restart the game
 AD_FRAMES       = os.path.join(LOG_DIR, "ads")   # a frame every 5 s of the last KEEP_ADS ads
@@ -161,7 +162,7 @@ class RR2Bot:
     def __init__(self, port=21503, template_dir=None, trophy_filter=600, melt_threshold=1_000_000,
                  drop_trophies=False, ld_index=0, ldconsole=None, capture_inactives=False,
                  mode="farm", treasure_max_trophies=2000, drop_to=None, storage=None,
-                 farm_when_dry=False, gems_only=False, save_frames=False):
+                 gems_only=False, save_frames=False):
         # Skip ADBController's own connect-on-init: connecting before the startup
         # restart even runs is wasted work whose result gets thrown away the
         # instant the restart happens -- only try after the restart completes.
@@ -243,7 +244,6 @@ class RR2Bot:
         # Treasure mode (--mode treasure): favorite bases instead of the trophy list
         self._mode               = mode   # what is played right now
         self._hunting            = mode == "treasure"     # treasure mode was asked for
-        self._farm_when_dry      = farm_when_dry          # farm normally while there is nothing to hunt
         self._gems_only          = gems_only
         self._farm_until         = 0      # normal farming until then, no favorite could be attacked
         self._treasure_max       = treasure_max_trophies
@@ -692,8 +692,10 @@ class RR2Bot:
                 self._pearl_last = pearl
             if time.time() - self._last_video >= VIDEO_EVERY:
                 self._last_video = time.time()
-                self._watch_video()
-                return
+                if self._videos_today() < VIDEO_A_DAY:
+                    self._watch_video()
+                    return
+                print(f"[VIDEO] {VIDEO_A_DAY} videos watched today, that's enough")
             if self._match_count % 3 == 0:
                 print(f"[HOME] Match #{self._match_count} — collecting all resources...")
                 self.adb.tap(*COLLECT_ALL_RESOURCES)
@@ -795,6 +797,15 @@ class RR2Bot:
             if pos:
                 return pos
         return None
+
+    def _videos_today(self):
+        """Videos watched since the game's day began, also by earlier runs of the bot (logs/events.csv)."""
+        try:
+            with open(EVENTS_CSV, encoding="utf-8", newline="") as f:
+                since = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(treasure_log.day_start()))
+                return sum(r.get("kind") == "video_watched" and (r.get("time") or "") >= since for r in csv.DictReader(f))
+        except OSError:
+            return 0
 
     def _watch_video(self):
         """HOME gift box → Daily Rewards → FREE EXTRA CHEST → GET FREE CHEST → ad → close it.
@@ -1514,9 +1525,9 @@ class RR2Bot:
 
     # ── Treasure mode ─────────────────────────────────────────────────────────
     def _choose_mode(self):
-        """Treasure mode with --farm-when-dry: normal farming once the day's treasures have run dry (or while no
-        favorite can be attacked), and back to hunting afterwards. Asked before every match."""
-        if not self._hunting or not self._farm_when_dry:
+        """Treasure mode: normal farming once the day's treasures have run dry (or while no favorite can be attacked),
+        and back to hunting afterwards. Asked before every match."""
+        if not self._hunting:
             return
         dry, waiting = treasure_log.ran_dry(), time.time() < self._farm_until
         mode = "farm" if dry or waiting else "treasure"
@@ -1527,8 +1538,9 @@ class RR2Bot:
         if mode == "treasure":
             self._event("treasure_hunt", "hunting for treasures again")
         elif dry:
-            self._event("treasure_dry", f"{treasure_log.DRY_MATCHES} matches with next to no treasures: farming until "
-                                        "the next day of the game")
+            until = time.strftime("%H:%M", time.localtime(treasure_log.day_start() + treasure_log.DAY))
+            self._event("treasure_dry", f"next to no treasures in the last {treasure_log.DRY_MATCHES} matches: "
+                                        f"farming until {until}")
         else:
             self._event("treasure_farm", f"no favorite to attack: farming for {NO_TARGET_FARM // 60} min")
 
@@ -1657,14 +1669,10 @@ class RR2Bot:
             return
         if at_end:
             self._fav_force = None
-            wait = "farming meanwhile" if self._farm_when_dry else "waiting 10 min"
-            self._event("treasure_no_target", f"no active favorite ≤ {self._treasure_max} trophies; {wait}")
+            self._event("treasure_no_target", f"no active favorite ≤ {self._treasure_max} trophies; farming meanwhile")
             self.adb.tap(*POPUP_CLOSE_COORDS)
-            if self._farm_when_dry:
-                self._farm_until = time.time() + NO_TARGET_FARM
-                time.sleep(2)
-            else:
-                self._sleep(10 * 60)
+            self._farm_until = time.time() + NO_TARGET_FARM
+            time.sleep(2)
             self.state = State.HOME
             return
         self._fav_seen.update(view)
@@ -2071,9 +2079,6 @@ def main(argv=None):
                              "with gear set 2 and walk the king along the path to collect treasures")
     parser.add_argument("--treasure-max-trophies", type=int, default=2000,
                         help="treasure mode: only favorites at or below this many trophies (default 2000)")
-    parser.add_argument("--farm-when-dry", action="store_true",
-                        help="treasure mode: farm normally once the day's treasures have run dry or no favorite can "
-                             "be attacked")
     parser.add_argument("--gems-only", action="store_true",
                         help="treasure mode: walk to gems only and around the other treasures, to save the daily limit")
     parser.add_argument("--save-frames", action="store_true",
@@ -2118,7 +2123,7 @@ def main(argv=None):
                  ld_index=args.ld_index, ldconsole=ldconsole,
                  capture_inactives=args.capture_inactives,
                  mode=args.mode, treasure_max_trophies=args.treasure_max_trophies, drop_to=args.drop_to,
-                 storage=args.storage, farm_when_dry=args.farm_when_dry, gems_only=args.gems_only,
+                 storage=args.storage, gems_only=args.gems_only,
                  save_frames=args.save_frames)
     bot.loop()
     if bot.target_reached:

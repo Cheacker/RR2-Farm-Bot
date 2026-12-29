@@ -12,8 +12,9 @@ ITEMS = os.path.join(LOG_DIR, "treasure_items.csv")
 MATCH_COLUMNS = ["time", "base", "trophies", "outcome", "king_x_max", "match_s", "treasures", "dropped", "collected"]
 ITEM_COLUMNS = ["time", "base", "kind", "name", "amount"]
 DAILY_LIMIT = 80        # the game's limit since March 2024
-# Drops fade out after 60-65 collected treasures a day: 4-5 per match before, about 0.4 after (25-27 December 2026).
-DRY_MATCHES, DRY_DROPS = 5, 3       # this few treasures dropped in the last matches: nothing more to get today
+# Drops fade out after 60-65 collected treasures a day: 10 matches in a row dropped 29-58 before, 11-15 after
+# (27-29 December 2026).
+DRY_MATCHES, DRY_DROPS = 10, 15     # this few treasures dropped in the last matches: the day is finished
 DAY = 24 * 3600
 
 

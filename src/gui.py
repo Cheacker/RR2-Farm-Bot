@@ -53,10 +53,9 @@ COLLECT_ABOUT = {
     ALL: "The king goes to every treasure he sees.",
     GEMS: "The king goes to gems and avoids the rest, so that more of the day's 80 treasures are gems.",
 }
-FARM_ON, HUNT_ON = "Farm normally", "Keep hunting"
 HUNTING, FARMING = "Treasures", "Farming"
 ACTIVITY_VIEW, RUN_VIEW, TODAY_VIEW = VIEWS = ("Activity", "This run", "Today")
-DEFAULTS = {"mode": FARM, "trophy_filter": 600, "hunt_trophies": 2000, "gems_only": False, "farm_when_dry": True, "drop_to": 1000, "storage": STORAGE_MAX, "gold": 1_000_000,
+DEFAULTS = {"mode": FARM, "trophy_filter": 600, "hunt_trophies": 2000, "gems_only": False, "drop_to": 1000, "storage": STORAGE_MAX, "gold": 1_000_000,
             "ldplayer_dir": "", "ld_index": 0, "port": 5555, "theme": DEFAULT_THEME}
 
 SKIPPING, ONLINE = "skipping.", "is online right now, going back."
@@ -111,10 +110,9 @@ ACTIVITY = [(re.compile(pattern), text) for pattern, text in (
     (r"\[TREASURE\] base .*, collected (\d+) of (\d+) treasures", r"Match finished: collected \1 of \2 treasures."),
     (r"\[TREASURE\] reward: (.*)", r"Treasure: \1"),
     (r"\[TREASURE\] no treasure model|openvino is not installed", "The treasure model is missing: the king only walks the path."),
-    (r"\[EVENT\] treasure_dry", "Hardly any treasures left today: SWITCHED TO NORMAL FARMING until the game's next day."),
+    (r"\[EVENT\] treasure_dry.* until (\S+)", r"TODAY'S TREASURES ARE FINISHED: farming normally until \1, then back to treasures."),
     (r"\[EVENT\] treasure_farm", "No favorite can be attacked: SWITCHED TO NORMAL FARMING for 30 minutes."),
     (r"\[EVENT\] treasure_hunt", "SWITCHED BACK TO HUNTING TREASURES."),
-    (r"\[EVENT\] treasure_no_target.*waiting", "No favorite can be attacked right now: waiting 10 minutes."),
     (r"\[EVENT\] treasure_base_busy", "That player is online right now, going back."),
     (r"\[EVENT\] treasure_nav_lost", "Couldn't find the Favorites, starting again from the castle."),
     (r"\[COF\] Opening chest \((\d)/(\d)\)", r"Opening chest \1 of \2."),
@@ -127,6 +125,7 @@ ACTIVITY = [(re.compile(pattern), text) for pattern, text in (
     # free chest for a video
     (r"\[VIDEO\] Opening the gift box", "Looking for the free video chest."),
     (r"\[VIDEO\] The free chest is not ready", "The free video chest isn't ready yet."),
+    (r"\[VIDEO\] (\d+) videos watched today", r"\1 videos watched today: no more until tomorrow."),
     (r"\[EVENT\] video_watched", "Watched a video for a free chest."),
     (r"\[EVENT\] video_failed", "The video for the free chest didn't work, trying again later."),
     # waiting and recovering
@@ -234,7 +233,8 @@ def hunt_stats(since):
     hours = hunting_time(since) / 3600
     return {"Treasures": f"{got} of {sum(m['dropped'] for m in run)}" if run else "–",
             "Treasures / hour": f"{got / hours:.0f}" if hours else "–",
-            "Today": f"{sum(m['collected'] for m in today)} / ~{treasure_log.DAILY_LIMIT}",
+            "Today": f"{sum(m['collected'] for m in today)}" + (" · finished" if treasure_log.ran_dry() else
+                                                                f" / ~{treasure_log.DAILY_LIMIT}"),
             "Gems": f"{sum(i['amount'] for i in treasure_log.items(since) if i['kind'] == 'gem'):,}" if run else "–"}
 
 
@@ -439,9 +439,9 @@ class App(ctk.CTk):
         self.collect = pair(self.hunt_only, (ALL, GEMS), lambda n: self._set_hunt("gems_only", n == GEMS))
         self.collect_about = self._label(self.hunt_only, color=t.muted, wraplength=330, justify="left")
         self.collect_about.pack(anchor="w", pady=(8, 0))
-        self._title(self.hunt_only, "When the treasures run dry").pack(anchor="w", pady=(space, 0))
-        self.when_dry = pair(self.hunt_only, (FARM_ON, HUNT_ON), lambda n: self._set_hunt("farm_when_dry", n == FARM_ON))
-        self._label(self.hunt_only, "\"Farm normally\" uses your Farming settings until the game's next day.", color=t.muted, wraplength=330,
+        self._title(self.hunt_only, "When the day's treasures are finished").pack(anchor="w", pady=(space, 0))
+        self._label(self.hunt_only, "The bot switches to normal farming with your Farming settings, and goes back to "
+                                    "treasures on the next day.", color=t.muted, wraplength=330,
                     justify="left").pack(anchor="w", pady=(8, 0))
 
         self.farm_only = self._pane(card)
@@ -550,9 +550,6 @@ class App(ctk.CTk):
         for name, b in self.collect.items():
             b.configure(kind="on" if name == collect else "off")
         self.collect_about.configure(text=COLLECT_ABOUT[collect])
-        when = FARM_ON if self.settings["farm_when_dry"] else HUNT_ON
-        for name, b in self.when_dry.items():
-            b.configure(kind="on" if name == when else "off")
 
     def _show_view(self, view):
         """Activity, or the treasures of this run / of today, in the same place."""
@@ -684,7 +681,7 @@ class App(ctk.CTk):
             (ok, "LDPlayer found") if ld_ok else (bad, "LDPlayer not found: set its folder in Advanced settings"),
             (todo, "LDPlayer is set to 1600x900 and English"),
             (todo, "Royal Revolt 2 is installed in it and you are logged in to your account"),
-            (todo, "Boosted Archer in troop slot 1, your attack gear in gear set 3"),
+            (todo, "Boosted Archer in troop slot 1, your farming gear in gear set 3"),
         ]
         if self.settings["mode"] == HUNT:
             lines.append((todo, "Easy bases with many towers in your Favorites, treasure gear in gear set 2"))
@@ -719,7 +716,6 @@ class App(ctk.CTk):
             args += ["--mode", "treasure", "--treasure-max-trophies", str(s["hunt_trophies"]),
                      "--trophy-filter", str(s["trophy_filter"])]
             args += ["--gems-only"] if s["gems_only"] else []
-            args += ["--farm-when-dry"] if s["farm_when_dry"] else []
         else:
             args += ["--drop-trophies", "drop_yes", "--drop-to", str(s["drop_to"])]
         return args
@@ -802,7 +798,7 @@ class App(ctk.CTk):
     def _lock_form(self, running):
         state = "disabled" if running else "normal"
         for w in (self.trophies, self.storage, self.gold, self.adv_btn, *self.mode.values(), *self.priority.values(),
-                  *self.collect.values(), *self.when_dry.values()):
+                  *self.collect.values()):
             w.configure(state=state)
         if running and self.settings["mode"] == HUNT:
             self.start_card.grid_remove()       # room for the list of treasures

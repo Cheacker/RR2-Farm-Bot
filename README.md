@@ -18,7 +18,7 @@ watches the video ads for the free Legendary Magic Chest. It only taps the scree
 3. **Royal Revolt 2** installed in LDPlayer, where:
    - you are **logged in to your account**
    - a **boosted Archer** is in troop slot 1
-   - your attack gear is in **gear set 3**
+   - your farming gear is in **gear set 3**
    - for the Treasures mode: easy bases with many towers in your **Favorites** and your treasure gear in **gear set 2**
 
 ## How to run
@@ -47,7 +47,6 @@ The last line must be the same as `digest`, and `published by` must say `github-
 |---|---|
 | **Mode** | **Farming** attacks players and collects rewards. **Treasures** attacks the easy bases in your Favorites and collects the hidden treasures they drop. **Drop trophies** loses matches until you are down to the trophies you pick. |
 | **Collect** | Treasures: everything, or only gems. The game gives about 80 treasures a day. |
-| **When the treasures run dry** | Treasures: farm normally until the next day, or keep hunting. |
 | **Prioritize gold / pearls** | Sells the items you win for gold, or melts them for pearls. |
 | **Your gold storage** | How much gold your castle can hold. |
 | **Melt above** | Below this much gold items are sold, above it they are melted. At most 1,000,000 under your storage. |

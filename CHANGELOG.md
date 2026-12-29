@@ -4,6 +4,9 @@
 
 - "Only gems": the king no longer walks away from a gem that a spell hides for a moment, looks twice before he leaves its
   place, and goes back for a gem he left behind.
+- Treasures: when 10 matches in a row drop next to nothing, the day is finished. The bot says so, farms normally until the
+  next day and then goes back to treasures. There is nothing to choose any more.
+- The bot watches at most 25 free chest videos a day.
 
 ## 0.6.0
 
