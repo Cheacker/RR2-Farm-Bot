@@ -225,7 +225,7 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
 - **`--farm-when-dry`** (`_choose_mode`, asked at HOME before every match): the last 5 treasure matches of today dropped 3 or
   fewer in total -> normal farming until the next day; no favorite to attack -> farming for 30 min. The decision comes
   from `treasures.csv`, so it survives a restart of the bot.
-- **`--gems-only`:** gems are ~4.5 % of the treasures, 12-60 gems each. The king goes to gems only and never back.
+- **`--gems-only`:** gems are ~4.5 % of the treasures, 12-60 gems each. The king goes to gems only, and back only for a gem he left behind.
   - **Telling gems** (`TreasureDetector.kind`, linear classifier on colors and edges of the box, `models/gem.npz`, training script
     `dataset/gem/train_gem.py`, local): on matches it was not trained on, 71 of 78 gems with 12 false of 1,926 at 0.80,
     54 with 2 false at 0.98. From `GEM_SURE` 0.98 it is a "gem" and he goes at once; 0.80-0.98 is a "gem?": he goes after a
@@ -253,11 +253,17 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
     taken for a gem. Other treasures picked up per dot: 14/62, 12/65, 7/53; few matches, chance is not ruled out.
   - **Income:** 220 gems in the 84 matches of these five tests, 341 treasures dropped: 2.6 gems a match, about 50 on a day of
     80 treasures. All of it came from 7 matches, so a single day can bring anything from 0 to over 100.
-  - **Open: gems seen but not picked up.** In the day test he turned off for real gems (checked in the frames) in two
-    matches, 7 detours, all logged "reached", and none brought a gem (`framesV/20261229_121943_b006`, `..._123645_b011`).
-    `PathFollower._go` returns True after the time the last tap should take, without seeing that he got there; probably
-    units or towers held him up. "reached" in the log is therefore no proof of a pickup. Next step: check the spot again
-    before leaving it, at least for gems.
+  - **Gems seen but not picked up** (fixed 2026-12-29, after 0.6.0): in the day test he turned off for real gems in two matches,
+    7 detours, all logged "reached", and none brought a gem (`framesV/20261229_121943_b006`, `..._123645_b011`). Causes: a gem
+    covered by a spell for one frame counted as another treasure, so it was dropped and even avoided; he walked on as soon as he
+    should have been there, although he can be faster than `Walk.SPEED` or held up; and he never went back. Now:
+    - the seeker follows a known gem whatever it is taken for (`tr["gem"]`; other kinds only within `SLACK`), and it is not avoided
+    - he stands at the place until `LOOKS` 3 frames don't show it; the detour then ends "out of sight", which is no proof
+    - `TreasureMap.note_gem` marks the gem's dot on the top bar (only from `SEEN_AT` 400 px, further ones may lie on another lane
+      behind a hedge). While that dot is there he goes back for it, as in the normal mode; other dots he leaves alone
+    Checked on the recorded frames (`gemreplay.py`: both lost gems get the right dot, no detour in the gem-less matches of tests S-V)
+    and in the simulator (`gemsim.py`: 0.20-0.44 of the gems before, 0.29-0.50 after; other treasures 0.03-0.07 before,
+    0.05-0.10 after). Both scripts: `dataset/detour/`, local.
   - `collected()` used to count the dots left at the match end as picked up, because the whole bar vanishes then (fixed
     2026-12-28). Older `collected` values in `treasures.csv` are too high.
 - Frames and result screens are saved only with `--save-frames` (8 GB of pictures are nothing for a player's PC).

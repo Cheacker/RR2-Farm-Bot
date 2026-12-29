@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.6.1 (not released yet)
+
+- "Only gems": the king no longer walks away from a gem that a spell hides for a moment, looks twice before he leaves its
+  place, and goes back for a gem he left behind.
+
 ## 0.6.0
 
 - The license is now AGPL-3.0 (it was MIT): everyone may use, change and share the bot, as long as they share their source

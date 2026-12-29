@@ -169,7 +169,9 @@ class TreasureSeeker:
     (Walk). That is how a spot is found again in the next frame, and where it is assumed to be while units
     or spells hide it. One seen in 2 of the last 3 frames, or once very clearly, is real. A detour
     ends the moment he gets there (reached): he walks on at once, and if the next frames still show the spot he
-    turns to it again. It also ends when the spot is lost or doesn't get closer in time."""
+    turns to it again. It also ends when the spot is lost or doesn't get closer in time.
+    gems_only: he stays there until LOOKS frames in a row don't show the gem (PathFollower.step), and a known gem is
+    followed whatever it is taken for while something covers it."""
 
     KING = (800, 420)       # his feet
     NEAR = 130              # px: he is on it; vanishing here means it was picked up
@@ -183,11 +185,13 @@ class TreasureSeeker:
     STUCK_TIME = 1.7        # s without getting STUCK_PX closer: something is in the way
     STUCK_PX = 40
     VISITS = 3              # times he walks over one spot before it is left alone
+    LOOKS = 3               # gems_only: frames without the gem before he leaves its place
     SHORT = 250             # px: seen again this far away after "reached", he was kept from it
     COOLDOWN = 3.0          # s without a new detour after a failed one; doubles with each further failure in a
     MAX_COOLDOWN = 12.0     # row: a treasure on the next lane of a winding path can only be reached along the path
 
-    def __init__(self):
+    def __init__(self, gems_only=False):
+        self.gems_only = gems_only      # spots of any kind come in, but only a gem starts a detour
         self.tracks, self.target, self.last_t, self.wait_until = [], None, None, 0
         self.pace = 1.0     # his real speed lately, in usual speeds: 0 = blocked
         self.fails = 0      # failed detours in a row
@@ -207,11 +211,14 @@ class TreasureSeeker:
             wx, wy = tr["wx"], tr["wy"]
             way = math.hypot(wx, wy)
             for j, s in enumerate(spots):
+                if self.gems_only and not tr["gem"] and s[3] not in ("gem", "gem?"):
+                    continue
                 dx, dy = s[0] - tr["sx"], s[1] - tr["sy"]
                 f = min(self.TOP_PACE, max(0, -(dx * wx + dy * wy) / way ** 2)) if way > 1 else 0
                 off = math.hypot(dx + f * wx, dy + f * wy)
-                if off <= self.SLACK + 0.35 * f * way:
-                    pairs.append((off, i, j, f))
+                weak = self.gems_only and s[3] not in ("gem", "gem?")
+                if off <= self.SLACK + (0 if weak else 0.35 * f * way):
+                    pairs.append((off + 1000 * weak, i, j, f))      # a gem that is seen as one comes first
         used_t, used_s, paces = set(), set(), []
         way = math.hypot(ex, ey)
         for off, i, j, f in sorted(pairs):
@@ -225,6 +232,7 @@ class TreasureSeeker:
             tr["x"], tr["y"], tr["miss"] = spots[j][0], spots[j][1], 0
             tr["sx"], tr["sy"], tr["wx"], tr["wy"] = tr["x"], tr["y"], 0, 0
             tr["sure"] = tr["sure"] or spots[j][2] >= self.SURE
+            tr["gem"] = tr["gem"] or spots[j][3:4] == ("gem",)
         if paces:
             self.pace = sorted(paces)[len(paces) // 2]
         elif way > 60:
@@ -239,15 +247,16 @@ class TreasureSeeker:
         self.tracks = [tr for tr in self.tracks if tr["miss"] < self.MISSES or tr is self.target]
         self.tracks += [{"x": s[0], "y": s[1], "sx": s[0], "sy": s[1], "wx": 0, "wy": 0,
                          "seen": [True], "miss": 0, "done": False, "visits": 0, "claim": False,
-                         "sure": s[2] >= self.SURE}
-                        for j, s in enumerate(spots) if j not in used_s]
+                         "sure": s[2] >= self.SURE, "gem": s[3:4] == ("gem",)}
+                        for j, s in enumerate(spots) if j not in used_s
+                        and (not self.gems_only or s[3] in ("gem", "gem?"))]
 
     def _end(self, how, now):
         tr, self.target = self.target, None
         tr["done"] = True
         if tr["miss"] and how != "reached":
             self.tracks.remove(tr)
-        if how == "picked up":
+        if how in ("picked up", "out of sight"):
             self.fails = 0
         elif how != "reached":
             self.wait_until = now + min(self.MAX_COOLDOWN, self.COOLDOWN * 2 ** self.fails)
@@ -282,18 +291,20 @@ class TreasureSeeker:
         tr = self.target
         if tr:
             d = self._dist(tr)
-            if tr["miss"] >= 2 and d <= self.NEAR:
-                self._end("picked up", now)
+            if tr["miss"] >= (self.LOOKS if self.gems_only else 2) and d <= self.NEAR:
+                self._end("out of sight" if self.gems_only else "picked up", now)     # the bar shows if it is still there
             elif tr["miss"] >= self.MISSES:
                 self._end("lost", now)
             elif now - tr["start_t"] > self.MAX_TIME:
                 self._end("too long", now)
             elif not tr["miss"] and d < tr["best_d"] - self.STUCK_PX:
                 tr["best_d"], tr["best_t"] = d, now
-            elif now - tr["best_t"] > self.STUCK_TIME:
+            elif now - tr["best_t"] > self.STUCK_TIME and not (self.gems_only and tr["miss"]):
                 self._end("stuck", now)
         if self.target or now >= self.wait_until:
-            limit = self._dist(self.target) - self.SWITCH if self.target else self.MAX_START
+            # gems_only: a gem in view is worth more than the place where the last one should be
+            lost = self.gems_only and self.target and self.target["miss"]
+            limit = self._dist(self.target) - self.SWITCH if self.target and not lost else self.MAX_START
             ready = [tr for tr in self.tracks if not tr["done"] and not tr["miss"]
                      and (tr["sure"] or sum(tr["seen"]) >= 2)
                      and tr is not self.target and self._dist(tr) <= limit]
@@ -321,8 +332,11 @@ class TreasureMap:
     TRIES = 2               # times he goes back for one treasure
     MATCH_S, END_S = 160, 25    # match length; what the gate needs at the end
     PACE = 9                # bar px/s, slower than usual (13) to be safe
+    SCALE, OFF = 25, 12     # px on screen per bar px; px on the bar: a gem's dot is this near to where it should be
+    SEEN_AT = 400           # px: gems further away may lie on another lane of the path, their dot is anywhere
 
-    def __init__(self):
+    def __init__(self, gems_only=False):
+        self.gems_only = gems_only          # goes back only for the dots known to be gems
         self.dots, self.goal, self.goal_t, self.log = [], None, 0, []
         self.dropped = self.picked = 0      # treasures of this match
 
@@ -355,6 +369,14 @@ class TreasureMap:
         self.dots = [d for d in self.dots if d["miss"] < self.GONE]
         self.dots += [{"x": x, "seen": 1, "miss": 0, "tries": 0} for x in xs if x > self.GATE]
 
+    def note_gem(self, king, dist):
+        """A gem lies `dist` px from the king on screen: remember which dot it is."""
+        if king is None or dist > self.SEEN_AT:
+            return
+        near = min(self.dots, key=lambda d: abs(d["x"] - king), default=None)
+        if near and abs(near["x"] - king) <= dist / self.SCALE + self.OFF:
+            near["gem"] = True
+
     def collected(self):
         """Treasures picked up so far; at the end of a match also the ones that had just vanished from the bar."""
         return self.picked + sum(d["seen"] >= 2 and d["miss"] > 0 for d in self.dots)
@@ -386,6 +408,7 @@ class TreasureMap:
                 self._end(how, elapsed)
         if not self.goal:
             left = [d for d in self.dots if d["seen"] >= 2 and not d["miss"] and d["tries"] < self.TRIES
+                    and (d.get("gem") or not self.gems_only)
                     and king > d["x"] + self.BEHIND and self._time_for(d["x"], king, elapsed)]
             if left:
                 self.goal, self.goal_t = max(left, key=lambda d: d["x"]), elapsed
@@ -411,7 +434,7 @@ class PathFollower:
     Keep the heading while it advances, otherwise try the nearest untried heading
     (±45°, ±90°, ..., reversing last). Every card is cast before the first step. At the castle the finger is lifted and only
     spells are cast. Troops/spells/archers are spammed by key all match.
-    gems_only: he walks to gems alone, never back, and leans away from the other treasures in his way, because every
+    gems_only: he walks to gems alone, back only for a gem he left behind, and leans away from the other treasures in his way, because every
     treasure he touches counts for the daily limit.
     With a TreasureDetector he leaves the path for treasures (TreasureSeeker) and goes on afterwards, and
     turns back for the ones he left behind (TreasureMap)."""
@@ -437,15 +460,15 @@ class PathFollower:
         self.last_seen_x = None
         self.at_castle = False
         self.detector = detector if detector and not detector.broken else None
-        self.seeker = TreasureSeeker()
         self.last_step = 0
         self.no_icon = 0        # frames in a row without the king's icon on the top bar
         self.gems_only = gems_only and self.detector is not None
+        self.seeker = TreasureSeeker(self.gems_only)
         self.others = []        # gems_only: the treasures to walk around: tracks of self.avoid
         self.avoid = TreasureSeeker()   # only follows them from frame to frame, never picks a target
         self.leaning = 0        # steps in a row in which he walked around one
         self.walk = Walk()
-        self.map = TreasureMap()
+        self.map = TreasureMap(self.gems_only)
         self.way = 1            # 1 = to the castle, -1 = back for a treasure
         self.reached = False    # was at the castle once: the match can end at any moment
         self.start_t = None
@@ -521,11 +544,12 @@ class PathFollower:
 
     def _note_others(self, spots, frame_t):
         """gems_only: follows every treasure that is not known to be a gem, also one of which only the beam shows.
-        A "gem?" starts no new track, but one that was something else before stays one to avoid."""
-        gems = [s for s in spots if s[3] == "gem"]
-        self.avoid._follow([s for s in spots if s[3] not in ("gem", "gem?")], frame_t, self.walk)
+        A "gem?" starts no new track, but one that was something else before stays one to avoid. A gem the seeker
+        still follows is none to avoid, even if a spell covers it now."""
+        gems = [(tr["x"], tr["y"]) for tr in self.seeker.tracks if tr["gem"] and tr["miss"] < self.FORGET]
+        self.avoid._follow([s for s in spots if s[3] not in ("gem", "gem?") and s[:2] not in gems], frame_t, self.walk)
         self.avoid.tracks = [tr for tr in self.avoid.tracks if tr["miss"] < self.FORGET
-                             and all(math.dist((tr["x"], tr["y"]), g[:2]) > self.CLEAR for g in gems)]
+                             and all(math.dist((tr["x"], tr["y"]), g) > self.CLEAR for g in gems)]
         self.others = self.avoid.tracks
 
     @staticmethod
@@ -572,7 +596,7 @@ class PathFollower:
                 self.t.keys("67w")
         if self.detector:
             self.map.update(self.map.read(screen), x)
-            way = -1 if not self.gems_only and self.map.back(x, now - (self.start_t or now)) else 1
+            way = -1 if self.map.back(x, now - (self.start_t or now)) else 1
             if way != self.way:     # turn round
                 self.way, self.heading, self.tried, self.last_x = way, (self.heading + 180) % 360, [], None
                 self.settle = 1
@@ -586,14 +610,18 @@ class PathFollower:
                 self.detector, spots = None, []
             if self.gems_only:
                 before = bool(self.others)
-                self._note_others(spots, frame_t or now)
-                # score 0: the seeker goes there only after a second sighting
-                spots = [s if s[3] == "gem" else (*s[:2], 0, s[3]) for s in spots if s[3] in ("gem", "gem?")]
+                for s in spots:
+                    if s[3] == "gem":
+                        self.map.note_gem(x, math.dist(s[:2], TreasureSeeker.KING))
+                # score 0: a "gem?" needs a second sighting; the others only carry on a known gem
+                spots = [s if s[3] == "gem" else (*s[:2], 0, s[3]) for s in spots]
             spot = self.seeker.update(spots, frame_t or now, self.walk)
+            if self.gems_only:
+                self._note_others(spots, frame_t or now)
             if spot:
                 there = self._go(spot, frame_t or now)
                 self.last_x, self.tried, self.settle = None, [], 1      # progress starts anew afterwards
-                if not there:
+                if not there or self.gems_only:     # gems_only: he stays until the pictures show it is gone
                     return
                 now = time.time()
                 self.seeker.reached(now)
