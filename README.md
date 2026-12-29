@@ -13,6 +13,8 @@ watches the video ads for the free Legendary Magic Chest. It only taps the scree
 2. **[LDPlayer 9](https://www.ldplayer.net/)**, set to:
    - resolution **1600x900**
    - Android language **English**
+   - **ADB debugging** (under Other settings): **Open local connection**. It is off in a new LDPlayer, and the bot can't
+     connect without it.
 3. **Royal Revolt 2** installed in LDPlayer, where:
    - you are **logged in to your account**
    - a **boosted Archer** is in troop slot 1
@@ -25,6 +27,19 @@ watches the video ads for the free Legendary Magic Chest. It only taps the scree
 2. Open **RR2Bot.exe**. If Windows shows a blue warning, click **More info → Run anyway**.
 3. Pick your settings and press **Start**. LDPlayer and the game open by themselves. Don't click inside LDPlayer while
    the bot runs.
+
+## Check the file yourself
+
+GitHub Actions builds the zip from the code on this page. To check your copy, paste this into PowerShell:
+
+```powershell
+cd ~\Downloads
+$r = irm https://api.github.com/repos/Cheacker/RR2-Farm-Bot/releases/latest
+$r.assets | select name, digest, @{n="published by";e={$_.uploader.login}} | fl
+(Get-FileHash .\RR2Bot-windows.zip).Hash
+```
+
+The last line must be the same as `digest`, and `published by` must say `github-actions[bot]`.
 
 ## Settings
 

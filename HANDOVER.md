@@ -124,6 +124,9 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   düşürme; bölge ve ekran bağlamıyla ayır.
 - **OCR'a geçiş denendi, kırılgan çıktı** (`wip/ocr-regions` dalı): `"UP" in text`, `"BACK" in text` gibi gevşek
   eşleşmeler. Şablonlar 12.9.0'da 0.93–1.00 tutuyor; tespit için şablon tercih et.
+- **ADB debugging is off in a new LDPlayer 9** (tested 2026-12-29 on a fresh instance): the port refuses the connection until
+  Settings > Other settings > ADB debugging is "Open local connection" (`"basicSettings.adbDebug": 1` in
+  `vms/config/leidian<N>.config`, written while the instance is closed). The bot doesn't set it itself.
 - **Git Bash'te `adb` yolları:** `MSYS_NO_PATHCONV=1` olmadan `/sdcard/...` bozulur.
 - **ADB maliyetleri:** `screencap -p` ~1.2 sn (raw `adb exec-out screencap`: ~0.45 s in a match, not in the bot yet, §5b), `input tap` ~234 ms. Hızlandırma Faz 2 (scrcpy).
 - **Supervisor heartbeat okuması** bot dosyayı değiştirirken anlık başarısız olabilir; tek hata öldürme sebebi değil.
