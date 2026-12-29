@@ -97,9 +97,8 @@ PLUS_LEFT_COORDS   = (985, 229)
 PLUS_RIGHT_COORDS  = (1258, 226)
 IN_GAME_TAP_COORDS = (10, 10) # drop trophies only
 FARM_PACE = 0.6             # s between pictures while the king walks in normal farming
-GEAR_SET_1_COORDS  = (226, 818)
-GEAR_SET_2_COORDS  = (298, 820)
-GEAR_SET_3_COORDS  = (366, 818)
+GEAR_SETS          = {1: (223, 818), 2: (295, 818), 3: (367, 818), 4: (439, 818), 5: (512, 818)}    # A to E
+GEAR_BRIGHT        = 160      # coin brightness: 206-214 for a set you have, 108 for a locked one
 VIDEO_CLOSE_COORDS = (1522, 94)
 POPUP_CLOSE_COORDS = (1520, 88)    # red X shared by every full-screen popup/offer and the Shop
 SHOP_COORDS        = (1540, 508)
@@ -115,7 +114,7 @@ BREAK_POLL        = 30
 BREAK_MAX_WAIT    = 40 * 60  # give up polling; the next loop sees the popup again
 UPDATE_TIMEOUT    = 10 * 60  # max wait for the Play Store to install a forced update
 INTERRUPT_CHECK_EVERY_IN_GAME = 3  # seconds; full-screen popups are rare mid-match
-# "Not enough Food?" (attacking costs food; 36 per match with the farming gear set 3).
+# "Not enough Food?" (attacking costs food; 36 per match with the farming gear).
 # Farms empty and the Shop purchase didn't help either → wait for the farms to refill.
 FOOD_WAIT         = 20 * 60
 FOOD_SHOP_RETRY   = 30 * 60  # min time between two Shop purchase attempts
@@ -162,7 +161,7 @@ class RR2Bot:
     def __init__(self, port=21503, template_dir=None, trophy_filter=600, melt_threshold=1_000_000,
                  drop_trophies=False, ld_index=0, ldconsole=None, capture_inactives=False,
                  mode="farm", treasure_max_trophies=2000, drop_to=None, storage=None,
-                 gems_only=False, save_frames=False):
+                 gems_only=False, save_frames=False, farm_gear=3, treasure_gear=2):
         # Skip ADBController's own connect-on-init: connecting before the startup
         # restart even runs is wasted work whose result gets thrown away the
         # instant the restart happens -- only try after the restart completes.
@@ -243,6 +242,7 @@ class RR2Bot:
         self.db = PlayerDB()
         # Treasure mode (--mode treasure): favorite bases instead of the trophy list
         self._mode               = mode   # what is played right now
+        self._gear               = {"farm": farm_gear, "treasure": treasure_gear}
         self._hunting            = mode == "treasure"     # treasure mode was asked for
         self._gems_only          = gems_only
         self._farm_until         = 0      # normal farming until then, no favorite could be attacked
@@ -1287,6 +1287,13 @@ class RR2Bot:
         self._scroll_list(times, before_screen=screen)
 
     # ── ATTACK_PREP ───────────────────────────────────────────────────────────
+    @staticmethod
+    def _has_gear_set(screen, gear):
+        """False for a set the player hasn't bought: its coin is dark, and a tap on it offers it for sale."""
+        x, y = GEAR_SETS[gear]
+        coin = cv2.cvtColor(screen[y - 22:y + 23, x - 22:x + 23], cv2.COLOR_BGR2HSV)
+        return np.median(coin[:, :, 2]) > GEAR_BRIGHT
+
     def handle_attack_prep(self, screen):
         # Unattackable opponent: the attack button renders gray instead of yellow.
         # Check this FIRST so we back out in one loop instead of waiting out 12s.
@@ -1299,9 +1306,12 @@ class RR2Bot:
         if self._has_yellow_attack(screen):
             self._anchor_miss_streak = 0
             print("[ATTACK_PREP] Attack button found (OCR), pressing → GAME_LOAD...")
-            # gear set 3 = farming set, set 2 = treasure hunter set (user's setup)
-            self.adb.tap(*(GEAR_SET_2_COORDS if self._mode == "treasure" else GEAR_SET_3_COORDS))
-            time.sleep(0.1)
+            gear = self._gear[self._mode]
+            if self._has_gear_set(screen, gear):
+                self.adb.tap(*GEAR_SETS[gear])
+                time.sleep(0.1)
+            else:
+                print(f"[ATTACK_PREP] Gear set {gear} is locked in the game, keeping the one in use")
             self.adb.tap(*ATTACK_BTN_COORDS)
             self.state = State.GAME_LOAD
 
@@ -2076,7 +2086,10 @@ def main(argv=None):
                         help="with --drop-trophies drop_yes: stop when your trophies are at or below this")
     parser.add_argument("--mode", choices=["farm", "treasure"], default="farm",
                         help="farm: trophy-filtered attacks (default). treasure: attack favorite bases "
-                             "with gear set 2 and walk the king along the path to collect treasures")
+                             "and walk the king along the path to collect treasures")
+    parser.add_argument("--farm-gear", type=int, choices=range(1, 6), default=3, help="gear set for farming (default 3)")
+    parser.add_argument("--treasure-gear", type=int, choices=range(1, 6), default=2,
+                        help="gear set for treasure mode (default 2)")
     parser.add_argument("--treasure-max-trophies", type=int, default=2000,
                         help="treasure mode: only favorites at or below this many trophies (default 2000)")
     parser.add_argument("--gems-only", action="store_true",
@@ -2123,6 +2136,7 @@ def main(argv=None):
                  ld_index=args.ld_index, ldconsole=ldconsole,
                  capture_inactives=args.capture_inactives,
                  mode=args.mode, treasure_max_trophies=args.treasure_max_trophies, drop_to=args.drop_to,
+                 farm_gear=args.farm_gear, treasure_gear=args.treasure_gear,
                  storage=args.storage, gems_only=args.gems_only,
                  save_frames=args.save_frames)
     bot.loop()

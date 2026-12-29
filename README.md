@@ -20,13 +20,14 @@ watches the video ads for the free Legendary Magic Chest. It only taps the scree
    - a **boosted Archer** is in troop slot 1
    - your farming gear is in **gear set 3**
    - for the Treasures mode: easy bases with many towers in your **Favorites** and your treasure gear in **gear set 2**
+   - gear in other sets? Pick them in the panel, 1 to 5
 
 ## How to run
 
 1. Download the zip above and unzip it.
 2. Open **RR2Bot.exe**. If Windows shows a blue warning, click **More info → Run anyway**.
-3. Pick your settings and press **Start**. LDPlayer and the game open by themselves. Don't click inside LDPlayer while
-   the bot runs.
+3. Pick your settings and press **Start**. LDPlayer and the game open by themselves. While the bot runs, you can't
+   play the game yourself.
 
 ## Check the file yourself
 

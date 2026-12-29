@@ -16,7 +16,7 @@ uv run python app.py                                             # control panel
 .\build.ps1                                                      # packaged app -> dist\RR2Bot\RR2Bot.exe + zip
 uv run python supervisor.py --trophy-filter 600 --gold 1000000   # supervised, for 24h+ runs
 uv run python src/bot.py --trophy-filter 600                     # one-off run
-uv run python src/bot.py --mode treasure                         # treasure mode (favorites, gear set 2, detours)
+uv run python src/bot.py --mode treasure                         # treasure mode (favorites, detours)
 uv run python tools/report.py --hours 24                         # run summary (logs/)
 uv run python tools/check_regions.py fail_debug dev_tools/atlas_2026-11-21   # region check (no emulator)
 uv run python tools/treasure_label.py                            # mark treasures on logs/treasure_frames
@@ -29,7 +29,7 @@ uv run tools/treasure_yolo.py eval --weights dataset/colab/models/s960.pt   # sc
 
 Options: `--port 5555`, `--ld-index 0`, `--ldconsole`, `--trophy-filter 600` (400-4000),
 `--gold 1000000` (melt/sell threshold, 100k-27M), `--storage 28000000`, `--drop-trophies drop_yes|drop_no`, `--drop-to 1000`, `--capture-inactives`,
-`--mode treasure`, `--treasure-max-trophies 2000`, `--gems-only`, `--save-frames`.
+`--mode treasure`, `--treasure-max-trophies 2000`, `--gems-only`, `--farm-gear 3`, `--treasure-gear 2` (1-5), `--save-frames`.
 
 ## Environment
 

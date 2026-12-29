@@ -7,6 +7,7 @@
 - Treasures: when 10 matches in a row drop next to nothing, the day is finished. The bot says so, farms normally until the
   next day and then goes back to treasures. There is nothing to choose any more.
 - The bot watches at most 25 free chest videos a day.
+- You choose the gear set for farming and for treasures in the panel, 1 to 5. A set you haven't unlocked is left alone.
 
 ## 0.6.0
 

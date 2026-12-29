@@ -54,8 +54,9 @@ COLLECT_ABOUT = {
     GEMS: "The king goes to gems and avoids the rest, so that more of the day's 80 treasures are gems.",
 }
 HUNTING, FARMING = "Treasures", "Farming"
+GEAR_SETS = ["1 (A)", "2 (B)", "3 (C)", "4 (D)", "5 (E)"]     # number in the bot, letter in the game
 ACTIVITY_VIEW, RUN_VIEW, TODAY_VIEW = VIEWS = ("Activity", "This run", "Today")
-DEFAULTS = {"mode": FARM, "trophy_filter": 600, "hunt_trophies": 2000, "gems_only": False, "drop_to": 1000, "storage": STORAGE_MAX, "gold": 1_000_000,
+DEFAULTS = {"mode": FARM, "trophy_filter": 600, "hunt_trophies": 2000, "gems_only": False, "farm_gear": 3, "hunt_gear": 2, "drop_to": 1000, "storage": STORAGE_MAX, "gold": 1_000_000,
             "ldplayer_dir": "", "ld_index": 0, "port": 5555, "theme": DEFAULT_THEME}
 
 SKIPPING, ONLINE = "skipping.", "is online right now, going back."
@@ -104,6 +105,7 @@ ACTIVITY = [(re.compile(pattern), text) for pattern, text in (
     (r"\[EVENT\] hero_died: on the path .*banned", "The hero died on the way for the second time: this base is left out from now on."),
     (r"\[EVENT\] hero_died", "The hero died, retreating."),
     # treasures
+    (r"\[ATTACK_PREP\] Gear set (\d) is locked", r"Gear set \1 is locked in the game: keeping the gear in use."),
     (r"\[HOME\] .*opening Community", "Opening your Favorites."),
     (r"\[FAVORITES\] Attacking base \S+ \((\d+) trophies\)", r"Attacking a favorite with \1 trophies."),
     (r"\[TREASURE\] treasure left behind", "Going back for a treasure."),
@@ -429,10 +431,17 @@ class App(ctk.CTk):
         self.mode_about = self._label(card, wraplength=330, justify="left", color=t.muted)
         self.mode_about.pack(anchor="w", pady=(8, 0))
 
-        self.trophy_title = self._title(card, "")
-        self.trophy_title.pack(anchor="w", pady=(space, 0))
-        self.trophies = Select(card, t, command=self._on_trophies)
-        self.trophies.pack(fill="x", pady=(6, 0))
+        limits = self.limits = self._pane(card)
+        limits.pack(fill="x", pady=(space, 0))
+        limits.grid_columnconfigure(0, weight=9, uniform="limits")
+        limits.grid_columnconfigure(1, weight=5, uniform="limits")
+        self.trophy_title = self._title(limits, "")
+        self.trophy_title.grid(row=0, column=0, sticky="w")
+        self.trophies = Select(limits, t, command=self._on_trophies)
+        self.trophies.grid(row=1, column=0, sticky="ew", padx=(0, 5), pady=(6, 0))
+        self._title(limits, "Gear set").grid(row=0, column=1, sticky="w", padx=(5, 0))
+        self.gear = Select(limits, t, GEAR_SETS, self._on_gear)
+        self.gear.grid(row=1, column=1, sticky="ew", padx=(5, 0), pady=(6, 0))
 
         self.hunt_only = self._pane(card)
         self._title(self.hunt_only, "Collect").pack(anchor="w", pady=(space, 0))
@@ -588,6 +597,7 @@ class App(ctk.CTk):
         self.trophy_title.configure(text=title.upper() if self.theme.caps else title)
         self.trophies.configure(values=[self._trophy_text(n) for n in TROPHY_CHOICES[mode]])
         self.trophies.set(self._trophy_text(self.settings[TROPHY_KEY[mode]]))
+        self.gear.set(GEAR_SETS[self.settings[self._gear_key()] - 1])
         self.farm_only.pack_forget()
         self.hunt_only.pack_forget()
         if mode == HUNT:
@@ -598,13 +608,13 @@ class App(ctk.CTk):
             self.log_title.pack(side="left")
         self._show_view(self.view if mode == HUNT else ACTIVITY_VIEW)
         if mode == HUNT:
-            self.hunt_only.pack(fill="x", after=self.trophies)
+            self.hunt_only.pack(fill="x", after=self.limits)
             self._show_hunt()
             self._show_tiles(("Running for", "Matches", "Average loop", "Doing now"),
                              ("Treasures", "Treasures / hour", "Today", "Gems"),
                              ("Gold earned", "Gold / hour", "Pearls earned", "Pearls / hour"))
         elif mode == FARM:
-            self.farm_only.pack(fill="x", after=self.trophies)
+            self.farm_only.pack(fill="x", after=self.limits)
             self._show_tiles(("Running for", "Matches", "Average loop"),
                              ("Gold earned", "Gold / hour", "Pearls earned", "Pearls / hour"))
         else:
@@ -637,7 +647,15 @@ class App(ctk.CTk):
         self.tiles[name].configure(text=text)
 
     def _trophy_text(self, n):
-        return f"{n:,} trophies" + (" (recommended)" if n == RECOMMENDED.get(self.settings["mode"]) else "")
+        return f"{n:,}" + (" (recommended)" if n == RECOMMENDED.get(self.settings["mode"]) else "")
+
+    def _gear_key(self):
+        """Dropping trophies uses the farming gear too."""
+        return "hunt_gear" if self.settings["mode"] == HUNT else "farm_gear"
+
+    def _on_gear(self, text):
+        self.settings[self._gear_key()] = GEAR_SETS.index(text) + 1
+        self._refresh_checks()
 
     def _on_trophies(self, text):
         mode = self.settings["mode"]
@@ -681,10 +699,11 @@ class App(ctk.CTk):
             (ok, "LDPlayer found") if ld_ok else (bad, "LDPlayer not found: set its folder in Advanced settings"),
             (todo, "LDPlayer is set to 1600x900 and English"),
             (todo, "Royal Revolt 2 is installed in it and you are logged in to your account"),
-            (todo, "Boosted Archer in troop slot 1, your farming gear in gear set 3"),
+            (todo, f"Boosted Archer in troop slot 1, your farming gear in gear set {self.settings['farm_gear']}"),
         ]
         if self.settings["mode"] == HUNT:
-            lines.append((todo, "Easy bases with many towers in your Favorites, treasure gear in gear set 2"))
+            lines.append((todo, "Easy bases with many towers in your Favorites, treasure gear in gear set "
+                          f"{self.settings['hunt_gear']}"))
         if not ocr_ok:
             lines.insert(1, (bad, "Tesseract OCR not found: run start.bat to install it"))
         for child in self.checks.winfo_children():
@@ -709,7 +728,8 @@ class App(ctk.CTk):
     def _bot_args(self):
         s = self.settings
         args = ["--gold", str(s["gold"]), "--storage", str(s["storage"]), "--port", str(s["port"]), "--ld-index", str(s["ld_index"]),
-                "--ldconsole", os.path.join(s["ldplayer_dir"], "ldconsole.exe")]
+                "--ldconsole", os.path.join(s["ldplayer_dir"], "ldconsole.exe"),
+                "--farm-gear", str(s["farm_gear"]), "--treasure-gear", str(s["hunt_gear"])]
         if s["mode"] == FARM:
             args += ["--trophy-filter", str(s["trophy_filter"])]
         elif s["mode"] == HUNT:
@@ -797,7 +817,7 @@ class App(ctk.CTk):
 
     def _lock_form(self, running):
         state = "disabled" if running else "normal"
-        for w in (self.trophies, self.storage, self.gold, self.adv_btn, *self.mode.values(), *self.priority.values(),
+        for w in (self.trophies, self.gear, self.storage, self.gold, self.adv_btn, *self.mode.values(), *self.priority.values(),
                   *self.collect.values()):
             w.configure(state=state)
         if running and self.settings["mode"] == HUNT:

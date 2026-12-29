@@ -139,7 +139,7 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
 ## 5b. Treasure mode (`--mode treasure`, src/treasure.py)
 
 - Flow: HOME → `COMMUNITY_BTN_COORDS` → COMMUNITY (find `card_leaderboard` title, tap its OPEN at y 790,
-  then `PAGE_NEXT_COORDS`) → FAVORITES → ATTACK_PREP (gear set 2) → GAME_LOAD → IN_GAME → COF → HOME.
+  then `PAGE_NEXT_COORDS`) → FAVORITES → ATTACK_PREP (treasure gear set) → GAME_LOAD → IN_GAME → COF → HOME.
 - Favorites rows: found by `btn_fav_attack` (yellow swords; saturation < 60 = inactive). Trophies by OCR, the base
   by an **image of its name** (`TreasureBases`, `treasure_bases/` gitignored: crops + bases.json). Pick = eligible
   row with the oldest last attack; scrolls when an older known base is further down.
@@ -411,7 +411,11 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
 - `btn_archer_boosted` template not captured yet.
 - Food Shop purchase (`_buy_food_in_shop`, legacy flow) not verified on 12.9.0: where `SHOP_COORDS` (1540,508)
   lands and whether `btn_food` still matches. On the first `food_shop`/`food_shop_failed` event, check fail_debug.
-- Food cost depends on gear set 3 (farming set, 36 food/match on 2026-11-23); the bot taps set 3 before ATTACK.
+- Food cost depends on the farming gear set (36 food/match on 2026-11-23); the bot taps the set before ATTACK.
+- **Gear sets** (2026-12-29): `--farm-gear` (default 3, also for dropping trophies) and `--treasure-gear` (default 2), 1-5 = A-E in
+  the game, chosen in the panel. A locked set has a dark coin with a "+" and a tap offers it for sale, so `_has_gear_set` checks the
+  coin's brightness (`GEAR_BRIGHT` 160; 206-214 owned, 108 locked) and otherwise keeps the set in use. Checked live with sets 2, 3, 4
+  and the locked 5 (`dataset/detour/gear_test.py`, local, does not attack).
 - `btn_sell` konumu: ilk görüldüğünde (fail_debug) bölge ekle.
 - Maç sonu altın OCR'ı tutarsız olabilir (ardışık maçlarda 1.09M → 0.96M → 2.31M); incele.
 - Faz 1-4: `YOL_HARITASI.md`.
@@ -479,7 +483,7 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
 - Pitfall: never test the packaged exe with `--supervisor`/`--bot` (other than `--help`) while a bot runs from
   the checkout: it really starts a bot, which restarts LDPlayer.
 - Requirements stated in the README come from the code: `btn_archer` (boosted Archer card, pink glow) is the
-  match-start anchor, so a boosted Archer in troop slot 1 is required; ATTACK_PREP taps gear set 3 (farm) or 2
+  match-start anchor, so a boosted Archer in troop slot 1 is required; ATTACK_PREP taps the farming or treasure gear set
   (treasure).
 - **Treasures mode** (2026-12-27): "Doing now" and the activity lines tell when the bot switches to farming and back. "This run"
   and "Today" replace the activity list with the summed rewards. The "Before you start" card hides while it runs.
