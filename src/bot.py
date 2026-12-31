@@ -14,7 +14,7 @@ from vision import VisionInterpreter, FULL
 from player_db import PlayerDB
 from paths import ROOT as ROOT_DIR, LOG_DIR, LOCK_DIR, TEMPLATE_DIR, EXIT_DONE
 from treasure_detect import TreasureDetector
-from treasure import TreasureBases, PathFollower, FrameRecorder, FAV_ROW_TROPHIES, FAV_ROW_NAME
+from treasure import TreasureBases, PathFollower, FrameRecorder, FAV_LAYOUTS, FAV_NAME_SIZE
 import rewards
 import treasure_log
 
@@ -52,6 +52,8 @@ SESSION_LOG_PATH = os.path.join(ROOT_DIR, "session_log.txt")
 RR2_PACKAGE            = "com.flaregames.rrtournament"
 RESTART_GAME_WAIT      = 18  # seconds to wait after restart_game()/a HOME popup dismissal
                               # for the game to settle back onto a stable screen
+DARK_SCREEN            = 15  # mean brightness of an (almost) black picture
+GAME_LOAD_LIMIT        = 180 # seconds the game may stay on its loading screen before it is restarted
 CONNECT_POLL_TIMEOUT   = 60  # seconds to poll 'adb connect' at startup before giving up (no restart)
 
 # No-frame recovery (see _handle_no_screen), measured from the last good screencap.
@@ -126,7 +128,6 @@ GREEN_BACK_COORDS  = (1430, 85)    # back out of attack prep / loading screen
 # Treasure mode navigation: HOME → Community → Leaderboard card → right arrow → Favorites
 COMMUNITY_BTN_COORDS = (1535, 505)  # HOME, 2nd button from the top right (two smiling faces)
 CARD_OPEN_Y          = 790          # OPEN button under each Community card
-PAGE_NEXT_COORDS     = (1545, 520)  # right arrow: Leaderboard → Favorite Players
 GIFT_COORDS          = (1548, 292)  # HOME, gift box on the right → Daily Rewards
 SCROLL_CONFIRM_COORDS = (896, 785) # ranked-list confirm after scroll — on the
                                    # attack-prep screen this is "New Opponent",
@@ -167,13 +168,15 @@ class RR2Bot:
         # instant the restart happens -- only try after the restart completes.
         self._last_heartbeat = 0
         self._last_good_frame = time.time()  # startup counts as fresh
+        self._nav_fails = 0                  # times in a row the Favorites page could not be opened
+        self._loading_since = None           # when the game's loading screen was first seen
         self._no_screen_stage = 0            # 0 ok, 1 reconnected, 2 LDPlayer restarted
         self.state = State.HOME
         self._heartbeat(force=True)  # supervisor.py counts startup (LDPlayer restart) from here
         self.adb = ADBController(port=port, connect_on_init=False)
         self._ld_index = ld_index
         self._ldconsole = ldconsole or find_ldconsole()
-        self._startup_restart_ldplayer()
+        self._startup_ldplayer()
         if not self.adb.device:
             print("ADB connection failed. Start LDPlayer manually and re-run.")
             self._event("startup_failed", "no ADB device after LDPlayer restart")
@@ -273,17 +276,40 @@ class RR2Bot:
         self._session_log_hour_pearl_start = None
 
     # ── Emulator connection ───────────────────────────────────────────────────
-    def _startup_restart_ldplayer(self):
-        """Always do one clean LDPlayer restart at bot startup, every run — even
-        if ADB already sees a device. The instance itself can be left in a wedged
-        state (rendering stalls, stuck input, etc) from the previous run that a
-        healthy-looking connection wouldn't reveal, so a cold restart is the
-        reliable baseline. Just one quit+launch, then poll 'adb connect' — no
+    def _reuse_ldplayer(self):
+        """An LDPlayer that is already open and shows a picture is kept: opening it again costs half a minute.
+        Not after a crash or hang (the supervisor sets RR2_CLEAN_START): it may be the cause, and a wedged one can
+        look healthy. If it goes blind later, _handle_no_screen restarts it."""
+        if os.environ.get("RR2_CLEAN_START") or not self._ldplayer_running():
+            return False
+        self.adb._connect()
+        if not (self.adb.device and self.adb.wait_boot_completed(timeout=60) and self.adb.quick_screen_check()):
+            print("[EMULATOR] LDPlayer is open but gives no picture.")
+            return False
+        print("[EMULATOR] LDPlayer is already open.")
+        self.adb.touch().up()       # a bot stopped in the middle of a match leaves its finger on the screen
+        return True
+
+    @staticmethod
+    def _ldplayer_running():
+        """Any LDPlayer window open? Never ask `ldconsole list2`: it rewrites the instance's settings file, and
+        while the instance starts that wiped the user's settings (resolution, ADB; 2026-12-31)."""
+        try:
+            out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq dnplayer.exe", "/NH"],
+                                 capture_output=True, timeout=10).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return True
+        return b"dnplayer" in out.lower()
+
+    def _startup_ldplayer(self):
+        """Get a working LDPlayer: the open one, or a fresh start, then poll 'adb connect' — no
         repeated resets, no adb kill-server/start-server."""
         if not self._ldconsole:
             print("[EMULATOR] ldconsole.exe not found — can't restart LDPlayer automatically, "
                   "trying to connect to whatever's already running instead.")
             self.adb._connect()
+            return
+        if self._reuse_ldplayer():
             return
         self._restart_ldplayer()
         deadline = time.time() + CONNECT_POLL_TIMEOUT
@@ -298,20 +324,25 @@ class RR2Bot:
               f"Giving up for now — the main loop will keep trying.")
 
     def _restart_ldplayer(self):
-        """Just close and reopen the instance — no adb kill-server/start-server,
-        no isrunning check, nothing else. Called once at every startup, and from
-        the main loop's gated recovery (long runtime + many matches + a real,
-        sustained disconnect)."""
+        """Close the instance if it is open, then open it. Never adb
+        kill-server. Also the main loop's recovery when the screen stays blind."""
         if not self._ldconsole:
             print("[EMULATOR] ldconsole.exe not found — can't restart LDPlayer automatically.")
             return
-        print(f"[EMULATOR] Restarting LDPlayer instance --index {self._ld_index}...")
-        subprocess.run([self._ldconsole, "quit", "--index", str(self._ld_index)], capture_output=True)
-        time.sleep(3)
+        if self._ldplayer_running():
+            print(f"[EMULATOR] Restarting LDPlayer instance --index {self._ld_index}...")
+            subprocess.run([self._ldconsole, "quit", "--index", str(self._ld_index)], capture_output=True)
+            time.sleep(3)
+        else:
+            print(f"[EMULATOR] Starting LDPlayer instance --index {self._ld_index}...")
+        try:    # the ADB server takes up to 9 s to start (no effect when it already runs)
+            subprocess.run(["adb", "start-server"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
         # LDPlayer keeps its start folder locked: start it from its own, not from the bot's
         subprocess.Popen([self._ldconsole, "launch", "--index", str(self._ld_index)],
                          cwd=os.path.dirname(self._ldconsole) or None)
-        time.sleep(15)
+        time.sleep(3)       # no longer: the callers poll ADB and then wait for Android itself
 
     # ── Main loop ─────────────────────────────────────────────────────────────
     def loop(self):
@@ -674,9 +705,9 @@ class RR2Bot:
 
     # ── HOME ──────────────────────────────────────────────────────────────────
     def handle_home(self, screen):
-        print("[HOME] Searching for forge icon...")
         pos = self.vision.find_template(screen, "icon_forge", 0.90)
         if pos:
+            self._loading_since = None
             self._trophy_miss_count = 0
             self._anchor_miss_streak = 0
             gold  = self.vision.read_region_number(screen, 102, 29, 253, 72)
@@ -713,6 +744,22 @@ class RR2Bot:
             self.state = State.TROPHY_MENU
             time.sleep(0.5)
         else:
+            # A slow PC needs over a minute here: restarting the game would start the loading all over again
+            # (its first screen is a small logo on black)
+            if (screen.mean() < DARK_SCREEN
+                    or self.vision.find_template(screen, "logo_loading", 0.80)
+                    or self.vision.find_template(screen, "logo_connecting", 0.80)):
+                self._loading_since = self._loading_since or time.time()
+                if time.time() - self._loading_since < GAME_LOAD_LIMIT:
+                    print("[HOME] The game is still loading...")
+                    self._trophy_miss_count = self._anchor_miss_streak = 0
+                    self._sleep(1)
+                    return
+                self._loading_since = None
+                self._restart_game(f"loading screen for {GAME_LOAD_LIMIT}s")
+                return
+            print("[HOME] Searching for forge icon...")
+            self._loading_since = None
             self._trophy_miss_count += 1
             self._anchor_miss_streak += 1
             if self._trophy_miss_count > 21:
@@ -938,7 +985,7 @@ class RR2Bot:
         if (self.vision.find_template(screen, "icon_forge", threshold=0.90, region=FULL)
                 or self.vision.find_template(screen, "btn_take_me_back", threshold=0.85, region=FULL)):
             return State.HOME
-        if self.vision.find_template(screen, "title_favorites", threshold=0.85, region=FULL):
+        if self._favorites_size(screen, region=FULL):
             return State.FAVORITES
         if self.vision.find_template(screen, "title_community", threshold=0.85, region=FULL):
             return State.COMMUNITY
@@ -1561,21 +1608,25 @@ class RR2Bot:
         time.sleep(1.5)
         self._nav_miss = 0
         self.state = State.HOME
+        self._nav_fails += 1
+        if self._nav_fails >= 3:
+            print("[TREASURE] Favorites can't be opened, farming meanwhile")
+            self._nav_fails = 0
+            self._farm_until = time.time() + NO_TARGET_FARM
 
     def handle_community(self, screen):
         """Community card carousel → Leaderboard card's OPEN → right arrow → Favorites.
         The carousel stops at varying positions after a swipe, so the Leaderboard card
         is located by its title instead of a fixed coordinate."""
-        if self.vision.find_template(screen, "title_favorites", threshold=0.85):
+        if self._favorites_size(screen):
+            self._fav_reset()
             self.state = State.FAVORITES
             return
-        card = self.vision.find_template(screen, "card_leaderboard", threshold=0.85)
+        card = self.vision.find_template(screen, "card_favorites", threshold=0.85)
         if card:
             self._anchor_miss_streak = 0
-            print(f"[COMMUNITY] Leaderboard card at x={card[0]} → OPEN, then → Favorites")
+            print(f"[COMMUNITY] Favorites card at x={card[0]} → OPEN")
             self.adb.tap(card[0], CARD_OPEN_Y)
-            time.sleep(3)
-            self.adb.tap(*PAGE_NEXT_COORDS)
             time.sleep(3)
             self._nav_miss = 0
             self._fav_reset()
@@ -1583,10 +1634,13 @@ class RR2Bot:
             return
         self._nav_miss += 1
         if self._nav_miss > 8:
-            return self._treasure_nav_failed("Community: Leaderboard card not found")
+            return self._treasure_nav_failed("Community: Favorites card not found")
         if self.vision.find_template(screen, "title_community", threshold=0.85):
-            # cards scroll horizontally; alternate a long left swipe and a short right one
-            if self._nav_miss % 3 == 0:
+            # cards scroll horizontally; the Favorites card is the one right of Leaderboard
+            if self.vision.find_template(screen, "card_leaderboard", threshold=0.85):
+                self.adb.swipe(1100, 500, 600, 500, 1200)
+            # alternate a long left swipe and a short right one
+            elif self._nav_miss % 3 == 0:
                 self.adb.swipe(500, 500, 1000, 500, 800)
             else:
                 self.adb.swipe(1300, 500, 300, 500, 1500)
@@ -1594,6 +1648,13 @@ class RR2Bot:
         else:
             self._anchor_miss_streak += 1
             time.sleep(1)
+
+    def _favorites_size(self, screen, region=None):
+        """Size of the Favorites page on screen (a key of FAV_LAYOUTS), None when it isn't open."""
+        for size in FAV_LAYOUTS:
+            if self.vision.find_template(screen, "title_favorites", threshold=0.85, region=region, scale=size):
+                return size
+        return None
 
     def _fav_reset(self):
         """The Favorites list opens scrolled to the top: restart the scan."""
@@ -1605,7 +1666,8 @@ class RR2Bot:
     def handle_favorites(self, screen):
         """Pick a favorite base: active (yellow swords), trophies ≤ --treasure-max-trophies,
         not banned (king died on its path twice in a row), least recently attacked first."""
-        if not self.vision.find_template(screen, "title_favorites", threshold=0.85):
+        size = self._favorites_size(screen)
+        if not size:
             self._nav_miss += 1
             self._anchor_miss_streak += 1
             if self.vision.find_template(screen, "title_community", threshold=0.85):
@@ -1615,11 +1677,11 @@ class RR2Bot:
             time.sleep(1)
             return
         self._anchor_miss_streak = 0
-        self._nav_miss = 0
+        self._nav_miss = self._nav_fails = 0
         rows = []
-        buttons = self.vision.find_multiple_templates(screen, "btn_fav_attack", threshold=0.80)
+        buttons = self.vision.find_multiple_templates(screen, "btn_fav_attack", threshold=0.80, scale=size)
         # active players come first in the list: from the first inactive one on, nobody can be attacked
-        inactive = self.vision.find_template(screen, "btn_fav_inactive", threshold=0.90)
+        inactive = self.vision.find_template(screen, "btn_fav_inactive", threshold=0.90, scale=size)
         if not buttons and not inactive and self._fav_empty < 10:
             self._fav_empty += 1    # the title shows before the rows have loaded: look again
             time.sleep(1)
@@ -1631,10 +1693,9 @@ class RR2Bot:
             sat = cv2.cvtColor(screen[y - 30:y + 30, x - 35:x + 35], cv2.COLOR_BGR2HSV)[:, :, 1].mean()
             if sat < 60:
                 continue      # gray swords: inactive player
-            tx1, tdy1, tx2, tdy2 = FAV_ROW_TROPHIES
+            (tx1, tdy1, tx2, tdy2), (nx1, ndy1, nx2, ndy2) = FAV_LAYOUTS[size]
             trophies = self.vision.read_region_number(screen, tx1, y + tdy1, tx2, y + tdy2)
-            nx1, ndy1, nx2, ndy2 = FAV_ROW_NAME
-            bid = self.bases.identify(screen[y + ndy1:y + ndy2, nx1:nx2])
+            bid = self.bases.identify(cv2.resize(screen[y + ndy1:y + ndy2, nx1:nx2], FAV_NAME_SIZE))
             self.bases.note_trophies(bid, trophies)
             self.bases.seen_active(bid)
             rows.append((bid, trophies, x, y))

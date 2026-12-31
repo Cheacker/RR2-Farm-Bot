@@ -16,7 +16,7 @@ SILENT_ON_MISS = {
     "btn_continue", "btn_melt", "btn_retreat",
     "popup_break_time", "popup_update", "title_shop", "text_downloading",
     "title_not_enough_food", "icon_king_progress", "text_hidden_treasures", "icon_result_gold",
-    "title_community", "card_leaderboard", "title_favorites",
+    "title_community", "card_leaderboard", "card_favorites", "title_favorites", "logo_loading", "logo_connecting",
     "title_daily_rewards", "btn_extra_chest", "btn_extra_chest_wait", "btn_free_chest",
 }
 
@@ -30,6 +30,8 @@ FULL = "full"
 # shifts still match. Templates not listed here are searched on the whole screen.
 # Verify after a game update with: uv run python tools/check_regions.py <screenshot dirs>
 DEFAULT_REGIONS = {
+    "logo_loading":          (560, 80, 1000, 220),
+    "logo_connecting":       (560, 380, 1000, 560),
     "icon_forge":            (75, 512, 275, 710),
     "icon_trophy":           (1452, 40, 1600, 224),
     "btn_close":             (1400, 0, 1600, 200),
@@ -69,6 +71,7 @@ DEFAULT_REGIONS = {
     # Treasure mode (2026-11-25/26)
     "title_community":       (0, 20, 450, 150),
     "card_leaderboard":      (0, 180, 1600, 290),   # card position varies with the swipe
+    "card_favorites":        (0, 180, 1600, 290),
     "title_favorites":       (0, 20, 620, 150),
     "btn_fav_attack":        (1340, 190, 1490, 870),
     "btn_fav_inactive": (1340, 190, 1490, 870),
@@ -121,15 +124,18 @@ class VisionInterpreter:
             return None, 0, 0
         return screen[y1:y2, x1:x2], x1, y1
 
-    def find_template(self, screen, template_name, threshold=0.98, region=None):
+    def find_template(self, screen, template_name, threshold=0.98, region=None, scale=1.0):
         """Return center (x, y) of the best match, or None if below threshold.
         region: None = template's default region (whole screen if it has none),
-        FULL = whole screen, or an explicit (x1, y1, x2, y2) box."""
+        FULL = whole screen, or an explicit (x1, y1, x2, y2) box.
+        scale: size of the page on screen compared to the template."""
         if template_name not in self.templates or screen is None:
             return None
         template = self.templates[template_name]
         if template is None:
             return None
+        if scale != 1.0:
+            template = cv2.resize(template, None, fx=scale, fy=scale)
         area, ox, oy = self._search_area(screen, template, template_name, region)
         if area is None:
             return None
@@ -147,12 +153,14 @@ class VisionInterpreter:
             print(f"[VISION] {template_name} not found (max={max_val:.3f}, threshold={threshold})")
         return None
 
-    def find_multiple_templates(self, screen, template_name, threshold=0.99, region=None):
+    def find_multiple_templates(self, screen, template_name, threshold=0.99, region=None, scale=1.0):
         """Return list of (x, y) for all non-overlapping matches above threshold.
         region: same meaning as in find_template."""
         if template_name not in self.templates or screen is None:
             return []
         template = self.templates[template_name]
+        if scale != 1.0:
+            template = cv2.resize(template, None, fx=scale, fy=scale)
         area, ox, oy = self._search_area(screen, template, template_name, region)
         if area is None:
             return []

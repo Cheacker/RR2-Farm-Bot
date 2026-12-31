@@ -75,7 +75,7 @@ def kill_tree(proc):
         pass
 
 
-def run_once(bot_args):
+def run_once(bot_args, again=False):
     """Run the bot until it exits or hangs. Returns (runtime_s, reason); reason None = it finished its job."""
     start = time.time()
     # Remove the old heartbeat so a stale file can't mask a bot that never starts.
@@ -84,6 +84,8 @@ def run_once(bot_args):
     except OSError:
         pass
     env = dict(os.environ, PYTHONIOENCODING="utf-8")  # bot prints "→"; cp1252 pipes can't
+    if again:
+        env["RR2_CLEAN_START"] = "1"    # the bot crashed or hung: it must not keep the open LDPlayer
     proc = subprocess.Popen(python_command("bot", bot_args), cwd=ROOT, env=env)
     log(f"bot started (pid {proc.pid}) args={' '.join(bot_args) or '(defaults)'}")
     seen_heartbeat = False
@@ -129,11 +131,12 @@ def main(argv=None):
     if holder is not None:
         log(f"another supervisor is already running ({holder}); not starting a second one")
         sys.exit(1)
-    failures = 0
+    failures, again = 0, False
     log("supervisor started")
     try:
         while True:
-            runtime, reason = run_once(bot_args)
+            runtime, reason = run_once(bot_args, again)
+            again = True
             if reason is None:
                 log("bot finished its job")
                 return

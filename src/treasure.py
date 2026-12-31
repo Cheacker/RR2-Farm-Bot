@@ -17,8 +17,11 @@ BASES_DIR = os.path.join(ROOT_DIR, "treasure_bases")   # local, gitignored (name
 BASES_JSON = os.path.join(BASES_DIR, "bases.json")
 
 # Favorite Players list rows (1600x900). The row is found by its yellow swords button.
-FAV_ROW_TROPHIES = (1245, -25, 1350, 25)    # x1, dy1, x2, dy2 around the swords' centre y
-FAV_ROW_NAME = (630, -38, 1100, 8)
+# Page size -> where a row has its trophies and name: x1, dy1, x2, dy2 around the swords' centre y.
+# Since 2026-12-31 the game shrinks the whole Favorites page by 3 % about a second after it opens.
+FAV_LAYOUTS = {1.0: ((1245, -25, 1350, 25), (630, -38, 1100, 8)),
+               0.97: ((1258, -24, 1358, 24), (612, -37, 1068, 8))}
+FAV_NAME_SIZE = (470, 46)       # names are compared at the size of the full page
 NAME_MATCH = 0.85                           # name-crop similarity to call two rows the same base
 
 

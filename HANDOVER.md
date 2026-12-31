@@ -106,8 +106,15 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   zaman aşımına düştü; Google Play Games de "bağlanamıyor" hatası verdi. LDPlayer'ı yeniden başlatmak çözdü
   (oyunu silmek gerekmedi). Bu yüzden: `wait_boot_completed()`, zamana dayalı kurtarma ve supervisor'da
   `FRAME_TIMEOUT` (heartbeat satırı `<şimdi> <durum> <son geçerli kare>`).
-- **Bot her başlangıçta LDPlayer'ı yeniden başlatır** (takılı kalmış örnek sağlıklı görünebiliyor). Supervisor
-  botu yeniden başlatınca LDPlayer da yeniden başlar.
+- **LDPlayer at start (2026-12-31):** an open LDPlayer that gives a picture is kept (user: starting took too long); a closed one is
+  started and the bot polls ADB, then `sys.boot_completed` (Android itself needs ~20 s). After a crash or hang the supervisor sets
+  `RR2_CLEAN_START` and LDPlayer is always restarted, because a wedged one can look healthy. Castle reached after ~45 s with
+  LDPlayer open, 85-130 s from closed (most of it is the game loading).
+- **Never call `ldconsole list2` (or anything else than quit / launch) while an instance starts:** it rewrites
+  `vms/config/leidian<N>.config`. Polling it twice a second wiped the user's resolution and ADB setting on 2026-12-31. Repair:
+  close the instance, `ldconsole modify --index 0 --resolution 1600,900,240`, add `"basicSettings.adbDebug": 1` to the file.
+- **Game loading screens:** small logo on black, then "Connecting...", then the season picture; HOME waits up to `GAME_LOAD_LIMIT`
+  on them (`logo_loading`, `logo_connecting`, dark picture) instead of counting misses.
 - **Two supervisors at once (2026-11-29):** a second supervisor started from another terminal tab ran next to
   the first; two bots drove the same emulator and recorded 3 match pairs twice (moved to
   `logs/treasure_frames_duplicates/`). Now `src/instance_lock.py` (OS file lock, freed on exit/crash) allows one
@@ -138,8 +145,10 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
 
 ## 5b. Treasure mode (`--mode treasure`, src/treasure.py)
 
-- Flow: HOME → `COMMUNITY_BTN_COORDS` → COMMUNITY (find `card_leaderboard` title, tap its OPEN at y 790,
-  then `PAGE_NEXT_COORDS`) → FAVORITES → ATTACK_PREP (treasure gear set) → GAME_LOAD → IN_GAME → COF → HOME.
+- Flow: HOME → `COMMUNITY_BTN_COORDS` → COMMUNITY (find `card_favorites`, right of `card_leaderboard`, tap its OPEN
+  at y 790) → FAVORITES → ATTACK_PREP (treasure gear set) → GAME_LOAD → IN_GAME → COF → HOME.
+- The Favorites page opens at its old size and shrinks to 97 % a second later (seen since 2026-12-31): `_favorites_size` tells
+  which, `treasure.FAV_LAYOUTS` has the row positions for both. Three failed openings in a row = farm for 30 min.
 - Favorites rows: found by `btn_fav_attack` (yellow swords; saturation < 60 = inactive). Trophies by OCR, the base
   by an **image of its name** (`TreasureBases`, `treasure_bases/` gitignored: crops + bases.json). Pick = eligible
   row with the oldest last attack; scrolls when an older known base is further down.
@@ -479,7 +488,15 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   broke the user's open app once (2026-12-27); `build.ps1` now refuses first.
 - Build: `build.ps1` (PyInstaller onedir + En_Templates + Tesseract exe/dlls/eng.traineddata/license → zip).
   Release: push a tag `vX.Y.Z` → `.github/workflows/release.yml` builds on windows-latest (Tesseract from choco)
-  and publishes `RR2Bot-windows.zip` with a fixed two-line text.
+  and publishes `RR2Bot-Setup.exe` and `RR2Bot-windows.zip` with a fixed text.
+- **Installer (2026-12-31):** `installer.iss` (Inno Setup 6, on Actions from choco) installs per user into
+  `%LOCALAPPDATA%\Programs\RR2 Farm Bot`: `ROOT` is the exe's folder, so the app must be able to write there (Program Files would
+  break it). An update deletes `_internal` and `En_Templates` first and keeps settings and logs; uninstalling asks about them.
+  A file or folder the bot newly writes to `ROOT` must go into `Excludes` and `CurUninstallStepChanged` there. Setup refuses while
+  the installed exe is open. Not signed: same blue Windows warning as the zip.
+- The README links to the installer only after the first release that has it (`releases/latest/download/RR2Bot-Setup.exe` is a 404
+  before). The video shows the zip, so "Download for Windows" stays the zip.
+- Panel defaults (user, 2026-12-31): Farming, 600, pearls (melt above 100,000), storage 28M, favorites 2,000, only gems, Daylight.
 - Pitfall: never test the packaged exe with `--supervisor`/`--bot` (other than `--help`) while a bot runs from
   the checkout: it really starts a bot, which restarts LDPlayer.
 - Requirements stated in the README come from the code: `btn_archer` (boosted Archer card, pink glow) is the

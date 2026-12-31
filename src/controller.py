@@ -7,6 +7,7 @@ import time
 import subprocess
 
 SHELL_TIMEOUT = 10  # seconds; any single ADB shell command taking longer is treated as a wedged socket
+CONNECT_TIMEOUT = 4  # seconds; while Android starts the port is open but nobody answers
 CAPTURE_TIMEOUT = 8  # seconds per screencap attempt; a healthy one takes ~0.5 s (raw) or ~1.2 s (PNG)
 # Shortest time between two captures outside treasure matches. Raw capture is twice as fast as the PNG
 # one the miss counters and menu animations were tuned on; without this they would all run out early.
@@ -51,10 +52,12 @@ class ADBController:
         for candidate in candidates:
             print(f"Connecting to emulator on port {candidate}...")
             try:
-                subprocess.run(
+                out = subprocess.run(
                     ["adb", "connect", f"127.0.0.1:{candidate}"],
-                    capture_output=True, timeout=10
-                )
+                    capture_output=True, timeout=CONNECT_TIMEOUT
+                ).stdout
+                if b"connected to" in out:
+                    break       # each port without an emulator costs 2 s
             except Exception as e:
                 print(f"[ADB] adb connect failed: {e}")
         time.sleep(1)
@@ -74,7 +77,8 @@ class ADBController:
                     break
                 time.sleep(2)
                 for candidate in candidates:
-                    subprocess.run(["adb", "connect", f"127.0.0.1:{candidate}"], capture_output=True, timeout=10)
+                    subprocess.run(["adb", "connect", f"127.0.0.1:{candidate}"], capture_output=True,
+                                   timeout=CONNECT_TIMEOUT)
                 devices = self.adb.device_list()
             if not devices:
                 print("No ADB devices found. Make sure the emulator is running.")
@@ -252,7 +256,7 @@ class ADBController:
                     return True
             except Exception:
                 pass
-            time.sleep(3)
+            time.sleep(1)
         return False
 
     def quick_screen_check(self):
