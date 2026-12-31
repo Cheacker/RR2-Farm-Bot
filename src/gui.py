@@ -56,7 +56,7 @@ COLLECT_ABOUT = {
 HUNTING, FARMING = "Treasures", "Farming"
 GEAR_SETS = ["1 (A)", "2 (B)", "3 (C)", "4 (D)", "5 (E)"]     # number in the bot, letter in the game
 ACTIVITY_VIEW, RUN_VIEW, TODAY_VIEW = VIEWS = ("Activity", "This run", "Today")
-DEFAULTS = {"mode": FARM, "trophy_filter": 600, "hunt_trophies": 2000, "gems_only": False, "farm_gear": 3, "hunt_gear": 2, "drop_to": 1000, "storage": STORAGE_MAX, "gold": 1_000_000,
+DEFAULTS = {"mode": FARM, "trophy_filter": 600, "hunt_trophies": 2000, "gems_only": True, "farm_gear": 3, "hunt_gear": 2, "drop_to": 1000, "storage": STORAGE_MAX, "gold": 100_000,
             "ldplayer_dir": "", "ld_index": 0, "port": 5555, "theme": DEFAULT_THEME}
 
 SKIPPING, ONLINE = "skipping.", "is online right now, going back."
@@ -64,13 +64,15 @@ SKIPPING, ONLINE = "skipping.", "is online right now, going back."
 # the taps and searches inside a match. The first pattern that fits wins; lines not listed stay in the log files.
 ACTIVITY = [(re.compile(pattern), text) for pattern, text in (
     # starting up
-    (r"\[EMULATOR\] Restarting LDPlayer", "Starting LDPlayer..."),
+    (r"\[EMULATOR\] (Res|S)tarting LDPlayer", "Starting LDPlayer..."),
+    (r"\[EMULATOR\] LDPlayer is already open", "LDPlayer is already open."),
     (r"^Connecting to emulator", "Connecting to LDPlayer..."),
     (r"^Connected to device", "Connected to LDPlayer."),
     (r"\[ADB\] Resolution mismatch", "Setting the screen to 1600x900."),
     (r"\[ADB\] (Launching game|Could not resolve launcher)", "Opening Royal Revolt 2..."),
     (r"\[INTERRUPT\] Game is downloading", "The game is downloading files..."),
     (r"^(Failed to capture screen|No ADB devices)", "No picture from LDPlayer, trying again..."),
+    (r"\[HOME\] The game is still loading", "The game is loading..."),
     # castle
     (r"\[HOME\] Searching for forge", "Checking the castle screen..."),
     (r"\[HOME\] .*(Pressing btn_close|Connected another device)", "Closing a pop-up."),

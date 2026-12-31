@@ -74,4 +74,4 @@ THEMES = {t.name: t for t in (
           gold="#7A5200", pearl="#6A3F96", shape="sketch", card_radius=16, button_radius=14, line_width=1.6,
           shadow="offset", caps=False, size=-1),
 )}
-DEFAULT_THEME = "Royal"
+DEFAULT_THEME = "Daylight"
