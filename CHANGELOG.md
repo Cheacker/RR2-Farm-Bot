@@ -1,5 +1,17 @@
 # Release notes
 
+## 0.8.0
+
+- There is an installer now: open RR2Bot-Setup.exe and the bot is in your Start menu. No unzipping, no administrator password,
+  and a newer setup updates the installed bot and keeps your settings. The zip is still there if you don't want to install.
+- New starting settings: the Daylight theme, items melted for pearls above 100,000 gold, and only gems in the Treasures mode.
+  Settings you already saved stay as they are.
+- Treasures: the game now shows the Favorites page a little smaller, so the bot opened it, didn't recognize it and went back to
+  the castle again and again. It knows both sizes now, opens the page straight from its own card, and farms for a while if the
+  page can't be opened.
+- The bot starts faster: an LDPlayer that is already open is kept instead of being closed and opened again.
+- On a slow PC the bot no longer restarts the game while it is still loading.
+
 ## 0.7.0
 
 - "Only gems": the king no longer walks away from a gem that a spell hides for a moment, looks twice before he leaves its

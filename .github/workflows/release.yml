@@ -20,6 +20,9 @@ jobs:
       - name: Install Tesseract OCR (bundled into the app)
         run: choco install tesseract -y --no-progress
 
+      - name: Install Inno Setup (makes the installer)
+        run: choco install innosetup -y --no-progress
+
       - name: Build
         shell: pwsh
         run: ./build.ps1
@@ -27,7 +30,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: RR2Bot-windows
-          path: dist/*.zip
+          path: |
+            dist/RR2Bot-windows.zip
+            dist/RR2Bot-Setup.exe
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -35,5 +40,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $notes = "## Download RR2Bot-windows.zip below, unzip it and open RR2Bot.exe`n`nIf Windows shows a blue warning: **More info → Run anyway**`n`nYou don't need the *Source code* files."
-          gh release create "${{ github.ref_name }}" dist/RR2Bot-windows.zip --title "RR2 Farm Bot ${{ github.ref_name }}" --notes $notes
+          $notes = "## Download RR2Bot-Setup.exe below and open it`n`nOr without installing: download RR2Bot-windows.zip, unzip it and open RR2Bot.exe`n`nIf Windows shows a blue warning: **More info → Run anyway**`n`nYou don't need the *Source code* files."
+          gh release create "${{ github.ref_name }}" dist/RR2Bot-Setup.exe dist/RR2Bot-windows.zip --title "RR2 Farm Bot ${{ github.ref_name }}" --notes $notes

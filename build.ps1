@@ -1,4 +1,5 @@
-# Builds the Windows app: dist\RR2Bot\RR2Bot.exe and dist\RR2Bot-windows.zip.
+# Builds the Windows app: dist\RR2Bot\RR2Bot.exe, dist\RR2Bot-windows.zip and
+# dist\RR2Bot-Setup.exe (the installer, needs Inno Setup 6: winget install JRSoftware.InnoSetup).
 # -Out other_folder: build there instead, for when the app in dist is running.
 # Needs uv and Tesseract OCR (copied into the app so users don't install it).
 param([string]$TesseractDir = "C:\Program Files\Tesseract-OCR", [string]$Out = "dist")
@@ -39,3 +40,12 @@ $zip = "$Out\RR2Bot-windows.zip"     # fixed name: the README links straight to 
 if (Test-Path $zip) { Remove-Item $zip }
 Compress-Archive -Path $app -DestinationPath $zip
 Write-Host "Built $app\RR2Bot.exe and $zip"
+
+$iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+    "$env:ProgramFiles\Inno Setup 6\ISCC.exe" | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $iscc) { throw "No installer built: Inno Setup 6 not found" }
+$version = [regex]::Match((Get-Content pyproject.toml -Raw), '(?m)^version = "(.+?)"').Groups[1].Value
+$full = (Resolve-Path $Out).Path
+& $iscc /Qp "/DVersion=$version" "/DAppDir=$full\RR2Bot" "/O$full" installer.iss
+if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+Write-Host "Built $Out\RR2Bot-Setup.exe"
