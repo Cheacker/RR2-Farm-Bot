@@ -5,7 +5,8 @@ watches the video ads for the free Legendary Magic Chest. It only taps the scree
 
 ### [⬇ Download for Windows](https://github.com/Cheacker/RR2-Farm-Bot/releases/latest/download/RR2Bot-windows.zip)
 
-Use this link, not the green **Code → Download ZIP** button: that one has only the source code, no `RR2Bot.exe`.
+Or the [installer](https://github.com/Cheacker/RR2-Farm-Bot/releases/latest/download/RR2Bot-Setup.exe), which needs no
+unzipping. Don't use the green **Code → Download ZIP** button: that one has only the source code, no `RR2Bot.exe`.
 
 ![The control panel](docs/app.png)
 
@@ -26,8 +27,8 @@ Use this link, not the green **Code → Download ZIP** button: that one has only
 
 ## How to run
 
-1. Download `RR2Bot-windows.zip` with the link above and unzip it.
-2. Open **RR2Bot.exe**. If Windows shows a blue warning, click **More info → Run anyway**.
+1. Download `RR2Bot-windows.zip` with the link above and unzip it, or open the installer.
+2. Open **RR2Bot.exe** (installed: **RR2 Farm Bot** in the Start menu). If Windows shows a blue warning, click **More info → Run anyway**.
 3. Pick your settings and press **Start**. LDPlayer and the game open by themselves. While the bot runs, you can't
    play the game yourself.
 

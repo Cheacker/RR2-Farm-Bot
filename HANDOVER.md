@@ -494,8 +494,7 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   break it). An update deletes `_internal` and `En_Templates` first and keeps settings and logs; uninstalling asks about them.
   A file or folder the bot newly writes to `ROOT` must go into `Excludes` and `CurUninstallStepChanged` there. Setup refuses while
   the installed exe is open. Not signed: same blue Windows warning as the zip.
-- The README links to the installer only after the first release that has it (`releases/latest/download/RR2Bot-Setup.exe` is a 404
-  before). The video shows the zip, so "Download for Windows" stays the zip.
+- The video shows the zip, so "Download for Windows" stays the zip.
 - Panel defaults (user, 2026-12-31): Farming, 600, pearls (melt above 100,000), storage 28M, favorites 2,000, only gems, Daylight.
 - Pitfall: never test the packaged exe with `--supervisor`/`--bot` (other than `--help`) while a bot runs from
   the checkout: it really starts a bot, which restarts LDPlayer.
