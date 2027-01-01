@@ -4,6 +4,8 @@
 
 - The app tells you when a new version is out: a Windows notification, a window with what is new, and an update button at the
   top. One click downloads the version that fits you, the installer or the zip.
+- No more LDPlayer settings: the bot sets 1600x900, turns on ADB and switches Android to English by itself. This happens once
+  and takes about two minutes.
 - Your version number stands under the name at the top.
 
 ## 0.8.0

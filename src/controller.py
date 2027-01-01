@@ -108,6 +108,33 @@ class ADBController:
             print(f"Connection failed: {e}")
             self.device = None
 
+    def get_language(self):
+        """Android's language, e.g. en-US; "" when it can't be read."""
+        if not self.device:
+            return ""
+        try:
+            return (self._sh("getprop persist.sys.locale").strip() or self._sh("getprop ro.product.locale").strip())
+        except Exception as e:
+            print(f"[ADB] Failed to read the language: {e}")
+            return ""
+
+    def set_language(self, language):
+        """Changes it and restarts Android (~30 s). True when Android came back in that language."""
+        try:
+            self._sh(f"setprop persist.sys.locale {language}")
+            subprocess.run(["adb", "-s", self.device.serial, "reboot"], capture_output=True, timeout=SHELL_TIMEOUT)
+        except Exception as e:
+            print(f"[ADB] Failed to set the language: {e}")
+            return False
+        time.sleep(6)       # until then the old Android still answers
+        deadline = time.time() + 120
+        while time.time() < deadline:
+            self._connect()
+            if self.device and self.wait_boot_completed():
+                return self.get_language() == language
+            time.sleep(3)
+        return False
+
     def ensure_resolution(self, width=1600, height=900):
         """Force the emulator's rendered resolution — templates/coords are all captured at 1600x900."""
         if not self.device:

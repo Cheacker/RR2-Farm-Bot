@@ -69,6 +69,9 @@ ACTIVITY = [(re.compile(pattern), text) for pattern, text in (
     # starting up
     (r"\[EMULATOR\] (Res|S)tarting LDPlayer", "Starting LDPlayer..."),
     (r"\[EMULATOR\] LDPlayer is already open", "LDPlayer is already open."),
+    (r"\[EMULATOR\] Set LDPlayer to", "Set LDPlayer to 1600x900 and turned on ADB."),
+    (r"\[EMULATOR\] Android is in", "Switching LDPlayer to English, this takes half a minute, only once..."),
+    (r"\[EMULATOR\] Could not (.*)", r"Could not \1"),
     (r"^Connecting to emulator", "Connecting to LDPlayer..."),
     (r"^Connected to device", "Connected to LDPlayer."),
     (r"\[ADB\] Resolution mismatch", "Setting the screen to 1600x900."),
@@ -706,8 +709,7 @@ class App(ctk.CTk):
         t = self.theme
         ok, bad, todo = ("check", t.ok), ("cross", t.bad), ("dot", t.muted)
         lines = [
-            (ok, "LDPlayer found") if ld_ok else (bad, "LDPlayer not found: set its folder in Advanced settings"),
-            (todo, "LDPlayer is set to 1600x900 and English"),
+            (ok, "LDPlayer found. The bot sets its screen size, language and ADB itself") if ld_ok else (bad, "LDPlayer not found: set its folder in Advanced settings"),
             (todo, "Royal Revolt 2 is installed in it and you are logged in to your account"),
             (todo, f"Boosted Archer in troop slot 1, your farming gear in gear set {self.settings['farm_gear']}"),
         ]

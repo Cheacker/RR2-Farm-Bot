@@ -17,6 +17,7 @@ from treasure_detect import TreasureDetector
 from treasure import TreasureBases, PathFollower, FrameRecorder, FAV_LAYOUTS, FAV_NAME_SIZE
 import rewards
 import treasure_log
+import ldplayer_setup
 
 FAIL_DEBUG_DIR = os.path.join(ROOT_DIR, "fail_debug")
 os.makedirs(FAIL_DEBUG_DIR, exist_ok=True)
@@ -310,6 +311,7 @@ class RR2Bot:
             self.adb._connect()
             return
         if self._reuse_ldplayer():
+            self._ensure_english()
             return
         self._restart_ldplayer()
         deadline = time.time() + CONNECT_POLL_TIMEOUT
@@ -318,10 +320,21 @@ class RR2Bot:
             if self.adb.device:
                 if not self.adb.wait_boot_completed():
                     print("[EMULATOR] Android didn't report boot completed within 120s — continuing anyway.")
+                self._ensure_english()
                 return
             time.sleep(3)
         print(f"[EMULATOR] Still not connected after {CONNECT_POLL_TIMEOUT}s post-restart. "
               f"Giving up for now — the main loop will keep trying.")
+
+    def _ensure_english(self):
+        """The templates are English and the game follows Android's language, which a new LDPlayer takes from Windows.
+        Android reads it only while it starts, so it is restarted once; the setting stays."""
+        language = self.adb.get_language()
+        if not language or language.startswith("en"):
+            return
+        print(f"[EMULATOR] Android is in {language}: switching it to English and restarting it.")
+        if not self.adb.set_language("en-US"):
+            print("[EMULATOR] Could not switch Android to English.")
 
     def _restart_ldplayer(self):
         """Close the instance if it is open, then open it. Never adb
@@ -335,6 +348,8 @@ class RR2Bot:
             time.sleep(3)
         else:
             print(f"[EMULATOR] Starting LDPlayer instance --index {self._ld_index}...")
+        if ldplayer_setup.prepare(os.path.dirname(self._ldconsole), self._ld_index):    # closed now, so it may be changed
+            print("[EMULATOR] Set LDPlayer to 1600x900 and turned on ADB.")
         try:    # the ADB server takes up to 9 s to start (no effect when it already runs)
             subprocess.run(["adb", "start-server"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
         except (OSError, subprocess.TimeoutExpired):

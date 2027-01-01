@@ -57,6 +57,7 @@ src/treasure_log.py     treasures.csv, treasure_items.csv: written by the bot, s
 src/treasure_vision.py  treasure detection helpers (glow map, HUD mask, crop, camera shift, beam tracks)
 src/ads.py              finds the close / skip icon of a video ad
 src/controller.py       ADB (every shell call has a timeout), real-finger touch()
+src/ldplayer_setup.py   1600x900 and ADB in LDPlayer's settings file, while the instance is closed
 src/vision.py           DEFAULT_REGIONS, find_template(region=None|FULL|box), OCR
 src/player_db.py        player_data.json (active 15 min / permanently unattackable)
 src/instance_lock.py    one supervisor / one bot at a time (%LOCALAPPDATA%\RR2FarmBot\*.lock, freed on exit)

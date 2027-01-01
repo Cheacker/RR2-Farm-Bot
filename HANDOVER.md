@@ -134,7 +134,13 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   eşleşmeler. Şablonlar 12.9.0'da 0.93–1.00 tutuyor; tespit için şablon tercih et.
 - **ADB debugging is off in a new LDPlayer 9** (tested 2026-12-29 on a fresh instance): the port refuses the connection until
   Settings > Other settings > ADB debugging is "Open local connection" (`"basicSettings.adbDebug": 1` in
-  `vms/config/leidian<N>.config`, written while the instance is closed). The bot doesn't set it itself.
+  `vms/config/leidian<N>.config`, written while the instance is closed).
+- **The bot sets LDPlayer up itself (2027-01-01):** before every launch `ldplayer_setup.prepare` puts 1600x900, 240 dpi and ADB into
+  that file if they are missing (the old file stays next to it as `.rr2bak`). An open LDPlayer with ADB off gives no device, so it is
+  restarted and passes through there. Closing takes ~9 s, but the file is written within the first second. A new LDPlayer takes
+  Android's language from Windows (`tr-TR` here): `_ensure_english` does `setprop persist.sys.locale en-US` over plain ADB (no root
+  needed) and restarts Android once. Tested on a fresh instance: 147 s for everything, nothing to do on the next starts.
+  **At the 0.9.0 release:** the README still tells players to make these settings; remove that there, not earlier (it describes the released app).
 - **Git Bash'te `adb` yolları:** `MSYS_NO_PATHCONV=1` olmadan `/sdcard/...` bozulur.
 - **ADB maliyetleri:** `screencap -p` ~1.2 sn (raw `adb exec-out screencap`: ~0.45 s in a match, not in the bot yet, §5b), `input tap` ~234 ms. Hızlandırma Faz 2 (scrcpy).
 - **Supervisor heartbeat okuması** bot dosyayı değiştirirken anlık başarısız olabilir; tek hata öldürme sebebi değil.
