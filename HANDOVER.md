@@ -151,7 +151,7 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
 
 ## 5b. Treasure mode (`--mode treasure`, src/treasure.py)
 
-- Flow: HOME → `COMMUNITY_BTN_COORDS` → COMMUNITY (find `card_favorites`, right of `card_leaderboard`, tap its OPEN
+- Flow: HOME → `COMMUNITY_BTN_COORDS` → COMMUNITY (find `card_favorites`, tap its OPEN
   at y 790) → FAVORITES → ATTACK_PREP (treasure gear set) → GAME_LOAD → IN_GAME → COF → HOME.
 - The Favorites page opens at its old size and shrinks to 97 % a second later (seen since 2026-12-31): `_favorites_size` tells
   which, `treasure.FAV_LAYOUTS` has the row positions for both. Three failed openings in a row = farm for 30 min.
