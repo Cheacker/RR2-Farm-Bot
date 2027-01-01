@@ -567,7 +567,7 @@ class PathFollower:
     def start(self):
         # spells first: walking off at once left the treasures by the gate outside the blast
         self.start_t = time.time()
-        self.t.keys("1235q67w")
+        self.t.keys("123567w")
         time.sleep(self.OPENING_WAIT)
         self._hold(*self._target(self.heading))
 
@@ -594,7 +594,7 @@ class PathFollower:
             self.n += 1
             self.t.keys("1")
             if self.n % 2 == 0:
-                self.t.keys("1235q")
+                self.t.keys("1235")
             if self.n % 3 == 0:
                 self.t.keys("67w")
         if self.detector:

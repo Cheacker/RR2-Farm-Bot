@@ -129,6 +129,7 @@ GREEN_BACK_COORDS  = (1430, 85)    # back out of attack prep / loading screen
 # Treasure mode navigation: HOME → Community → Leaderboard card → right arrow → Favorites
 COMMUNITY_BTN_COORDS = (1535, 505)  # HOME, 2nd button from the top right (two smiling faces)
 CARD_OPEN_Y          = 790          # OPEN button under each Community card
+CARD_FAVORITES_X     = 675          # the Favorites card when the list is scrolled to its end
 GIFT_COORDS          = (1548, 292)  # HOME, gift box on the right → Daily Rewards
 SCROLL_CONFIRM_COORDS = (896, 785) # ranked-list confirm after scroll — on the
                                    # attack-prep screen this is "New Opponent",
@@ -752,7 +753,7 @@ class RR2Bot:
                 self.adb.tap(*COMMUNITY_BTN_COORDS)
                 self._nav_miss = 0
                 self.state = State.COMMUNITY
-                time.sleep(2)
+                time.sleep(1)
                 return
             print("[HOME] Forge icon found, tapping trophy...")
             self.adb.tap(*TROPHY_COORDS)
@@ -1630,9 +1631,7 @@ class RR2Bot:
             self._farm_until = time.time() + NO_TARGET_FARM
 
     def handle_community(self, screen):
-        """Community card carousel → Leaderboard card's OPEN → right arrow → Favorites.
-        The carousel stops at varying positions after a swipe, so the Leaderboard card
-        is located by its title instead of a fixed coordinate."""
+        """Community cards → the OPEN button of the Favorites card, near the right end."""
         if self._favorites_size(screen):
             self._fav_reset()
             self.state = State.FAVORITES
@@ -1651,15 +1650,16 @@ class RR2Bot:
         if self._nav_miss > 8:
             return self._treasure_nav_failed("Community: Favorites card not found")
         if self.vision.find_template(screen, "title_community", threshold=0.85):
-            # cards scroll horizontally; the Favorites card is the one right of Leaderboard
-            if self.vision.find_template(screen, "card_leaderboard", threshold=0.85):
-                self.adb.swipe(1100, 500, 600, 500, 1200)
-            # alternate a long left swipe and a short right one
-            elif self._nav_miss % 3 == 0:
-                self.adb.swipe(500, 500, 1000, 500, 800)
-            else:
-                self.adb.swipe(1300, 500, 300, 500, 1500)
-            time.sleep(1.5)
+            if self._nav_miss == 4:
+                # the list is at its end by now, where the card always stands in the same place: the game may have
+                # changed its look or size
+                print(f"[COMMUNITY] Favorites card not recognized, opening it at its place, x={CARD_FAVORITES_X}")
+                self.adb.tap(CARD_FAVORITES_X, CARD_OPEN_Y)
+                time.sleep(3)
+                return
+            # one fast swipe brings the card on screen (x 745-1040), a second one reaches the end of the list
+            self.adb.swipe(1450, 500, 150, 500, 250)
+            time.sleep(1)
         else:
             self._anchor_miss_streak += 1
             time.sleep(1)

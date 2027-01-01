@@ -373,12 +373,12 @@ class TouchInput:
     walks toward where a finger *is* and keeps updating the target while it is held,
     which those commands can't express. One persistent `adb shell` takes the event
     lines, so a move costs no process spawn. Keys go through the same device, using
-    Linux key codes; 9 and 0 are deliberately absent (15-gem boosts in a match)."""
+    Linux key codes; 9 and 0 are deliberately absent (15-gem boosts in a match), and q, the king's scream (user)."""
 
     EV_SYN, EV_KEY, EV_ABS = 0, 1, 3
     ABS_MT_SLOT, ABS_MT_X, ABS_MT_Y, ABS_MT_TRACKING_ID, ABS_MT_PRESSURE = 47, 53, 54, 57, 58
     BTN_TOUCH, BTN_TOOL_FINGER = 330, 325
-    KEYS = {"1": 2, "2": 3, "3": 4, "5": 6, "6": 7, "7": 8, "q": 16, "w": 17, "e": 18}
+    KEYS = {"1": 2, "2": 3, "3": 4, "5": 6, "6": 7, "7": 8, "w": 17, "e": 18}
 
     def __init__(self, serial, dev):
         self.serial, self.dev = serial, dev

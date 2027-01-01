@@ -16,7 +16,7 @@ SILENT_ON_MISS = {
     "btn_continue", "btn_melt", "btn_retreat",
     "popup_break_time", "popup_update", "title_shop", "text_downloading",
     "title_not_enough_food", "icon_king_progress", "text_hidden_treasures", "icon_result_gold",
-    "title_community", "card_leaderboard", "card_favorites", "title_favorites", "logo_loading", "logo_connecting",
+    "title_community", "card_favorites", "title_favorites", "logo_loading", "logo_connecting",
     "title_daily_rewards", "btn_extra_chest", "btn_extra_chest_wait", "btn_free_chest",
 }
 
@@ -70,8 +70,7 @@ DEFAULT_REGIONS = {
     "btn_king_claim":        (560, 380, 1060, 590),
     # Treasure mode (2026-11-25/26)
     "title_community":       (0, 20, 450, 150),
-    "card_leaderboard":      (0, 180, 1600, 290),   # card position varies with the swipe
-    "card_favorites":        (0, 180, 1600, 290),
+    "card_favorites":        (0, 180, 1600, 290),   # card position varies with the swipe
     "title_favorites":       (0, 20, 620, 150),
     "btn_fav_attack":        (1340, 190, 1490, 870),
     "btn_fav_inactive": (1340, 190, 1490, 870),

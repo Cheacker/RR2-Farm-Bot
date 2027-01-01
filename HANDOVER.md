@@ -155,11 +155,14 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   at y 790) → FAVORITES → ATTACK_PREP (treasure gear set) → GAME_LOAD → IN_GAME → COF → HOME.
 - The Favorites page opens at its old size and shrinks to 97 % a second later (seen since 2026-12-31): `_favorites_size` tells
   which, `treasure.FAV_LAYOUTS` has the row positions for both. Three failed openings in a row = farm for 30 min.
+- **Community cards (measured 2027-01-01):** one fast swipe (1300 px in 250 ms) leaves the Favorites card at x 745-1040, a second one
+  reaches the end of the list, where it always stands at x=675 (`CARD_FAVORITES_X`). If its template fails at the end of the list,
+  the bot taps OPEN there anyway.
 - Favorites rows: found by `btn_fav_attack` (yellow swords; saturation < 60 = inactive). Trophies by OCR, the base
   by an **image of its name** (`TreasureBases`, `treasure_bases/` gitignored: crops + bases.json). Pick = eligible
   row with the oldest last attack; scrolls when an older known base is further down.
 - In-match input is a real finger (`ADBController.touch()` → `TouchInput`, sendevent on the multitouch device).
-  `input tap/swipe` don't steer the king. Keys via the same device; 9/0 not mapped (gem boosts).
+  `input tap/swipe` don't steer the king. Keys via the same device; 9/0 not mapped (gem boosts), nor q, the king's scream: never used in any mode (user, 2027-01-01).
 - `PathFollower`: icon `icon_king_progress` x on the top bar = progress. Keep heading while it grows, else nearest
   untried heading. Every card is cast first, the king walks off 2 s later (walking at once missed the treasures by the gate). x ≥ 1120 = castle → finger up, spells only. Owner online ("Take me back") skips the base for 15 min. Death before the castle counts (`path_deaths` in bases.json); the 2nd in a row bans the base, reaching the castle
   clears the count (`note_castle`); at the castle
@@ -421,6 +424,14 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   - Git Bash: set `MSYS_NO_PATHCONV=1`, `PYTHONUTF8=1`.
 
 ## 6. Açık işler
+
+- **2x boost of Pal Farm and Blacksmith by video, checked hourly (user, 2027-01-01; waits for the user's screenshots of the buttons).**
+  Found so far: dragging the castle map to its top left corner (3x swipe 400,300 -> 1250,780 in 250 ms) always ends in the same place.
+  From there slow drags repeat within ~20 px: (700,750 -> 700,300, 1500 ms) puts the Pal Farm at (830,700); then
+  (1000,780 -> 550,230, 1500 ms) and (900,600 -> 800,350, 1200 ms) put the Blacksmith at (680,410). A tap opens the building's menu. While
+  boosted there is a purple ring around it and the time left at the top; an unboosted building (seen on the Farm) has a round purple
+  arrow button as the first one of its menu. Unknown: what that button opens, and whether it can cost gems: not tapped.
+  The TV button in the Blacksmith's window is only a YouTube tutorial.
 
 - Faz 0 çıktısı: 24 saatlik gözetimli koşu + `tools/report.py` raporu.
 - `btn_archer_boosted` template not captured yet.
