@@ -237,15 +237,21 @@ def run_stats(since, storage):
 
 
 def hunt_stats(since):
-    """The tiles of the treasure mode."""
-    run, today = treasure_log.matches(since), treasure_log.matches(treasure_log.day_start())
+    """The tiles of the treasure mode that count this run."""
+    run = treasure_log.matches(since)
     got = sum(m["collected"] for m in run)
     hours = hunting_time(since) / 3600
-    return {"Treasures": f"{got} of {sum(m['dropped'] for m in run)}" if run else "–",
-            "Treasures / hour": f"{got / hours:.0f}" if hours else "–",
-            "Today": f"{sum(m['collected'] for m in today)}" + (" · finished" if treasure_log.ran_dry() else
+    return {"Treasures this run": f"{got} of {sum(m['dropped'] for m in run)}" if run else "–",
+            "Treasures / hour": f"{got / hours:.0f}" if hours else "–"}
+
+
+def today_stats():
+    """The tiles of the treasure mode that count the game's day: from the files, so Stop or closing the app keeps them."""
+    day = treasure_log.day_start()
+    today = treasure_log.matches(day)
+    return {"Treasures today": f"{sum(m['collected'] for m in today)}" + (" · finished" if treasure_log.ran_dry() else
                                                                 f" / ~{treasure_log.DAILY_LIMIT}"),
-            "Gems": f"{sum(i['amount'] for i in treasure_log.items(since) if i['kind'] == 'gem'):,}" if run else "–"}
+            "Gems today": f"{sum(i['amount'] for i in treasure_log.items(day) if i['kind'] == 'gem'):,}"}
 
 
 def hunting_time(since):
@@ -624,8 +630,9 @@ class App(ctk.CTk):
             self.hunt_only.pack(fill="x", after=self.limits)
             self._show_hunt()
             self._show_tiles(("Running for", "Matches", "Average loop", "Doing now"),
-                             ("Treasures", "Treasures / hour", "Today", "Gems"),
+                             ("Treasures this run", "Treasures / hour", "Treasures today", "Gems today"),
                              ("Gold earned", "Gold / hour", "Pearls earned", "Pearls / hour"))
+            self._show_today()
         elif mode == FARM:
             self.farm_only.pack(fill="x", after=self.limits)
             self._show_tiles(("Running for", "Matches", "Average loop"),
@@ -654,6 +661,10 @@ class App(ctk.CTk):
                                     color=getattr(t, VALUE_COLOR.get(name.split()[0], "text")))
                 value.pack(anchor="w", padx=14, pady=(0, 9))
                 self.tiles[name] = value
+
+    def _show_today(self):
+        for name, value in today_stats().items():
+            self._set_tile(name, value)
 
     def _set_tile(self, name, text):
         self.values[name] = text
@@ -793,8 +804,12 @@ class App(ctk.CTk):
         threading.Thread(target=self._read_output, args=(self.proc,), daemon=True).start()
         self.started_at = time.time()
         self._log_line(f"Starting: {self.settings['mode']}.")
+        if self.settings["mode"] == HUNT and treasure_log.matches(treasure_log.day_start()):
+            today = today_stats()
+            self._log_line(f"Today so far, all runs together: {today['Treasures today'].split()[0]} treasures, "
+                           f"{today['Gems today']} gems.")
         for name in self.tiles:
-            if name != "Drop to":
+            if name not in ("Drop to", "Treasures today", "Gems today"):
                 self._set_tile(name, "–")
         self._set_status("Starting")
         self._lock_form(True)
@@ -930,6 +945,8 @@ class App(ctk.CTk):
                 for name, value in stats.items():
                     if name in self.tiles:
                         self._set_tile(name, value)
+        if "Treasures today" in self.tiles and int(time.time()) % 5 == 0:
+            self._show_today()              # also while stopped: a new day begins at 0
         self.after(1000, self._tick)
 
     def _log_line(self, line):
