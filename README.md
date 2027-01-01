@@ -13,11 +13,7 @@ unzipping. Don't use the green **Code → Download ZIP** button: that one has on
 ## What you need
 
 1. **Windows 10 or 11**
-2. **[LDPlayer 9](https://www.ldplayer.net/)**, set to:
-   - resolution **1600x900**
-   - Android language **English**
-   - **ADB debugging** (under Other settings): **Open local connection**. It is off in a new LDPlayer, and the bot can't
-     connect without it.
+2. **[LDPlayer 9](https://www.ldplayer.net/)**. The bot changes its settings by itself: 1600x900, ADB on, Android in English.
 3. **Royal Revolt 2** installed in LDPlayer, where:
    - you are **logged in to your account**
    - a **boosted Archer** is in troop slot 1

@@ -140,7 +140,6 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   restarted and passes through there. Closing takes ~9 s, but the file is written within the first second. A new LDPlayer takes
   Android's language from Windows (`tr-TR` here): `_ensure_english` does `setprop persist.sys.locale en-US` over plain ADB (no root
   needed) and restarts Android once. Tested on a fresh instance: 147 s for everything, nothing to do on the next starts.
-  **At the 0.9.0 release:** the README still tells players to make these settings; remove that there, not earlier (it describes the released app).
 - **Git Bash'te `adb` yolları:** `MSYS_NO_PATHCONV=1` olmadan `/sdcard/...` bozulur.
 - **ADB maliyetleri:** `screencap -p` ~1.2 sn (raw `adb exec-out screencap`: ~0.45 s in a match, not in the bot yet, §5b), `input tap` ~234 ms. Hızlandırma Faz 2 (scrcpy).
 - **Supervisor heartbeat okuması** bot dosyayı değiştirirken anlık başarısız olabilir; tek hata öldürme sebebi değil.
