@@ -16,7 +16,7 @@ if (Get-Process RR2Bot -ErrorAction SilentlyContinue | Where-Object { $_.Path -e
 
 uv sync
 uv run pyinstaller --noconfirm --clean --onedir --console --name RR2Bot `
-    --distpath $Out --icon docs\app.ico --paths src --collect-data customtkinter --collect-all openvino app.py
+    --distpath $Out --icon docs\app.ico --paths src --add-data "pyproject.toml;." --add-data "docs\icon.png;docs" --collect-submodules winrt --collect-data customtkinter --collect-all openvino app.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
 
 $app = "$Out\RR2Bot"

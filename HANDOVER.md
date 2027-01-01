@@ -494,6 +494,14 @@ Path: gift box `GIFT_COORDS` → `title_daily_rewards` → `btn_extra_chest` →
   break it). An update deletes `_internal` and `En_Templates` first and keeps settings and logs; uninstalling asks about them.
   A file or folder the bot newly writes to `ROOT` must go into `Excludes` and `CurUninstallStepChanged` there. Setup refuses while
   the installed exe is open. Not signed: same blue Windows warning as the zip.
+- **Update check (2027-01-01):** `src/updates.py` asks GitHub's `releases/latest` at start and every 6 h (30 min after a failure)
+  and compares it with `version` in `pyproject.toml`, which `build.ps1` packs into `_internal`. What is new comes from
+  `CHANGELOG.md` **at the release's tag**, all versions the user missed, because the release page text stays fixed and short.
+  So its format matters: `## X.Y.Z` headings and `- ` items. The first item of the newest version is the notification's text.
+  A version is announced once (`seen_version` in settings): notification, and a window that waits until the bot is stopped;
+  the header button stays. Nothing is downloaded or replaced on its own. Copies up to 0.8.0 don't have the check.
+- Notifications go through WinRT (`winrt-*` packages). Tried and dropped: the balloon of a tray icon (Shell_NotifyIcon) reports
+  success, but Windows 11 never shows it. The icon must be a PNG, and Windows keeps the first icon it saw for an `APP_ID`.
 - The video shows the zip, so "Download for Windows" stays the zip.
 - Panel defaults (user, 2026-12-31): Farming, 600, pearls (melt above 100,000), storage 28M, favorites 2,000, only gems, Daylight.
 - Pitfall: never test the packaged exe with `--supervisor`/`--bot` (other than `--help`) while a bot runs from

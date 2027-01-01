@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+import webbrowser
 from collections import deque
 from datetime import datetime
 from tkinter import filedialog, messagebox
@@ -17,8 +18,9 @@ import customtkinter as ctk
 import glass
 import instance_lock
 import treasure_log
+import updates
 from bot import find_ldconsole
-from paths import LOCK_DIR, LOG_DIR, ROOT, find_tesseract, python_command
+from paths import FROZEN, LOCK_DIR, LOG_DIR, ROOT, find_tesseract, python_command
 from stats import PEARL_STEP, STORAGE_MARGIN, earned, gold_earned
 from themes import DEFAULT_THEME, THEMES
 from widgets import Button, Chip, Curtain, Select, Surface, ThemePicker, family, mix, paint_logo, paint_mark, set_icon, tint_title_bar
@@ -42,6 +44,7 @@ TROPHY_CHOICES = {
 }
 RECOMMENDED = {FARM: 600, HUNT: 2000}
 TROPHY_LABEL = {FARM: "Attack players up to", HUNT: "Attack favorites up to", DROP: "Drop to"}
+CLICKED = "clicked"
 TROPHY_KEY = {FARM: "trophy_filter", HUNT: "hunt_trophies", DROP: "drop_to"}
 GOLD_MIN = 100_000
 STORAGE_MIN, STORAGE_MAX = 2_000_000, 28_000_000
@@ -57,7 +60,7 @@ HUNTING, FARMING = "Treasures", "Farming"
 GEAR_SETS = ["1 (A)", "2 (B)", "3 (C)", "4 (D)", "5 (E)"]     # number in the bot, letter in the game
 ACTIVITY_VIEW, RUN_VIEW, TODAY_VIEW = VIEWS = ("Activity", "This run", "Today")
 DEFAULTS = {"mode": FARM, "trophy_filter": 600, "hunt_trophies": 2000, "gems_only": True, "farm_gear": 3, "hunt_gear": 2, "drop_to": 1000, "storage": STORAGE_MAX, "gold": 100_000,
-            "ldplayer_dir": "", "ld_index": 0, "port": 5555, "theme": DEFAULT_THEME}
+            "ldplayer_dir": "", "ld_index": 0, "port": 5555, "theme": DEFAULT_THEME, "seen_version": ""}
 
 SKIPPING, ONLINE = "skipping.", "is online right now, going back."
 # Bot output -> what the player reads: every step in plain words, no match scores or coordinates, and nothing about
@@ -307,6 +310,8 @@ class App(ctk.CTk):
         self.view, self.found_lines = ACTIVITY_VIEW, None
         self.theme = THEMES[self.settings["theme"]]
         self.scene = None                               # the painted window of glass themes
+        self.news = queue.Queue()                       # from the update check: an Update, or CLICKED on its notification
+        self.new_version, self.show_news = None, False  # show_news: open the window about it as soon as nothing is in the way
 
         self.title(APP_NAME)
         self.geometry("{}x{}".format(*WINDOW))
@@ -323,6 +328,7 @@ class App(ctk.CTk):
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(200, self._pump)
         self.after(1000, self._tick)
+        updates.watch(self.news.put)
 
     # ── layout ────────────────────────────────────────────────────────────────
     def _build(self):
@@ -407,10 +413,12 @@ class App(ctk.CTk):
         names = self._pane(head)
         names.pack(side="left")
         self._label(names, APP_NAME, 23, "bold", height=28).pack(anchor="w")
-        self._label(names, "Royal Revolt 2 on LDPlayer", 13, color=t.muted).pack(anchor="w")
+        self._label(names, f"Royal Revolt 2 on LDPlayer · {updates.current_version()}", 13, color=t.muted).pack(anchor="w")
         self.status_chip = Chip(head, t, t.page)
         self.status_chip.pack(side="right")
         ThemePicker(head, t, THEMES, self._set_theme).pack(side="right", padx=(0, 20))
+        self.update_btn = Button(head, t, "", self._open_update, kind="go", outer=t.page, height=34, width=140, size=13)
+        self._show_update_button()
 
     def _build_settings(self):
         t = self.theme
@@ -835,6 +843,47 @@ class App(ctk.CTk):
         self.status = status
         self.status_chip.show(status, getattr(self.theme, STATUS_COLOR[status]))
 
+    # ── updates ───────────────────────────────────────────────────────────────
+    def _show_update_button(self):
+        if self.new_version:
+            self.update_btn.configure(text=f"Update to {self.new_version.version}")
+            self.update_btn.pack(side="right", padx=(0, 4))
+
+    def _read_news(self):
+        try:
+            while True:
+                news = self.news.get_nowait()
+                if news == CLICKED:
+                    self.deiconify()
+                    self.lift()
+                    self.focus_force()
+                    self._open_update()
+                elif news != self.new_version:
+                    self._found_update(news)
+        except queue.Empty:
+            pass
+        if self.show_news and self.proc is None and self.state() == "normal" and not self.grab_current():
+            self._open_update()
+
+    def _found_update(self, update):
+        self.new_version = update
+        self._show_update_button()
+        self.curtain.up()
+        if update.version == self.settings["seen_version"]:
+            return                          # told before: from now on only the button reminds of it
+        self._log_line(f"Version {update.version} is out.")
+        self.show_news = True
+        first = update.notes[0][1][0] if update.notes and update.notes[0][1] else "Click to see what is new."
+        updates.notify(f"Version {update.version} is out", first, lambda: self.news.put(CLICKED))
+
+    def _open_update(self):
+        if self.grab_current():             # another window of the app is open
+            return
+        self.show_news = False
+        self.settings["seen_version"] = self.new_version.version
+        save_settings({**load_settings(), "seen_version": self.new_version.version})
+        UpdateDialog(self, self.new_version)
+
     # ── periodic ──────────────────────────────────────────────────────────────
     def _pump(self):
         batch = []
@@ -867,6 +916,7 @@ class App(ctk.CTk):
         self.after(200, self._pump)
 
     def _tick(self):
+        self._read_news()
         if self.started_at and self.proc is not None:
             secs = int(time.time() - self.started_at)
             self._set_tile("Running for", f"{secs // 3600}:{secs // 60 % 60:02d}:{secs % 60:02d}")
@@ -985,6 +1035,63 @@ class AdvancedDialog(ctk.CTkToplevel):
         self.app.settings.update(ldplayer_dir=self.ld_dir.get().strip(), ld_index=index, port=port)
         save_settings(self.app.settings)
         self.app._refresh_checks()
+        self.destroy()
+
+
+class UpdateDialog(ctk.CTkToplevel):
+    """What is new, and the download. The user installs it: nothing is downloaded or replaced on its own."""
+
+    def __init__(self, app, update):
+        super().__init__(app, fg_color=app.theme.card)
+        t = app.theme
+        self.update_url = update.url
+        self.title("New version")
+        self.resizable(False, False)
+        self.transient(app)
+        box = ctk.CTkFrame(self, fg_color="transparent")
+        box.pack(padx=24, pady=20)
+        app._label(box, f"Version {update.version} is out", 20, "bold", height=28).pack(anchor="w")
+        app._label(box, f"You have {updates.current_version()}.", color=t.muted).pack(anchor="w", pady=(2, 14))
+
+        if update.notes:
+            app._title(box, "What's new").pack(anchor="w", pady=(0, 6))
+            notes = ctk.CTkTextbox(box, width=520, height=260, font=app._font(13), wrap="word", fg_color=t.log,
+                                   text_color=t.text, corner_radius=8, border_width=0,
+                                   scrollbar_button_color=mix(t.log, t.text, 0.25),
+                                   scrollbar_button_hover_color=mix(t.log, t.text, 0.45))
+            notes.pack()
+            indent = round(14 * self._get_window_scaling())
+            notes.configure(tabs=indent)
+            notes.tag_config("version", foreground=t.muted, spacing1=6, spacing3=4)
+            notes.tag_config("item", lmargin2=indent, spacing3=6)
+            for version, items in update.notes:
+                if len(update.notes) > 1:
+                    notes.insert("end", f"{version}\n", "version")
+                for item in items:
+                    notes.insert("end", f"•\t{item}\n", "item")
+            notes.configure(state="disabled")
+
+        if updates.INSTALLED:
+            how = "Close this app, then open the downloaded RR2Bot-Setup.exe. Your settings stay."
+        elif FROZEN:
+            how = ("Unzip the download into a new folder. To keep your settings and numbers, copy settings.json, "
+                   "player_data.json and the logs folder from the old one.")
+        else:
+            how = "Opens the release page. You run the bot from its source code: get the new code the way you got this one."
+        app._label(box, how, color=t.muted, wraplength=520, justify="left").pack(anchor="w", pady=(14, 0))
+
+        row = ctk.CTkFrame(box, fg_color="transparent")
+        row.pack(anchor="e", pady=(18, 0))
+        Button(row, t, "Later", self.destroy, kind="plain", width=110).pack(side="left", padx=(0, 10))
+        Button(row, t, "Download" if FROZEN else "Open page", self._download, kind="go", width=130).pack(side="left")
+        self.after(100, self._focus)
+        self.after(50, lambda: tint_title_bar(self, t))
+        set_icon(self, t)
+
+    _focus = AdvancedDialog._focus
+
+    def _download(self):
+        webbrowser.open(self.update_url)
         self.destroy()
 
 

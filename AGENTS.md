@@ -47,6 +47,7 @@ src/themes.py           the panel's five themes (colors, fonts, edge shapes)
 src/widgets.py          painted cards, buttons, drop-downs, theme picker (Pillow)
 src/glass.py            light and see-through cards of the Studio theme (paints the whole window as one picture)
 src/paths.py            ROOT (repo or exe folder), LOCK_DIR, bundled Tesseract, child command lines
+src/updates.py          looks for a newer release on GitHub, its notes from CHANGELOG.md, Windows notification
 src/stats.py            gold / pearls the bot earned, in total and per hour
 src/bot.py              RR2Bot: state machine, interrupts, logs
 src/treasure.py         treasure mode: favorites, PathFollower, TreasureSeeker (detours), TreasureMap (goes back), FrameRecorder, treasures.csv

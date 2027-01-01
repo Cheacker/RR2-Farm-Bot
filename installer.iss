@@ -42,6 +42,10 @@ Source: "{#AppDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs 
 Name: "{autoprograms}\RR2 Farm Bot"; Filename: "{app}\RR2Bot.exe"; WorkingDir: "{app}"
 Name: "{autodesktop}\RR2 Farm Bot"; Filename: "{app}\RR2Bot.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
+[Registry]
+; the app writes its name and icon for Windows notifications there (src/updates.py)
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\RR2FarmBot.Updates"; Flags: uninsdeletekey dontcreatekey
+
 [Run]
 Filename: "{app}\RR2Bot.exe"; Description: "Open RR2 Farm Bot"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 

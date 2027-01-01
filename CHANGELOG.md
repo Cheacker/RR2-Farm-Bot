@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.9.0
+
+- The app tells you when a new version is out: a Windows notification, a window with what is new, and an update button at the
+  top. One click downloads the version that fits you, the installer or the zip.
+- Your version number stands under the name at the top.
+
 ## 0.8.0
 
 - There is an installer now: open RR2Bot-Setup.exe and the bot is in your Start menu. No unzipping, no administrator password,
